@@ -25,7 +25,14 @@ export async function currentUser() {
   await connectDB();
   const session = await Session.findOne({ tokenHash: hashToken(token), expiresAt: { $gt: new Date() } });
   if (!session) return null;
+  const user=await User.findOne({ _id: session.userId, authVersion: session.authVersion, role: session.role, emailVerifiedAt: { $ne: null } });
+  if(!user)return null;
   const deviceToken=jar.get(deviceCookie)?.value;
+  if(user.role!=='admin'){
+    if(!deviceToken)return null;
+    const validDevice=await TrustedDevice.exists({tokenHash:hashToken(deviceToken),userId:session.userId,authVersion:session.authVersion,expiresAt:{$gt:new Date()}});
+    if(!validDevice)return null;
+  }
   if(deviceToken){
     const now=new Date();
     const staleBefore=new Date(now.getTime()-10*60*1000);
@@ -34,7 +41,7 @@ export async function currentUser() {
       {$set:{lastSeenAt:now}}
     );
   }
-  return User.findOne({ _id: session.userId, authVersion: session.authVersion, role: session.role, emailVerifiedAt: { $ne: null } });
+  return user;
 }
 export async function requireUser(admin = false) {
   const user = await currentUser();
