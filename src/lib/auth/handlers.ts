@@ -7,6 +7,7 @@ import { hashPassword, verifyPassword, hashToken, newToken } from './crypto';
 import { rateLimit } from './rate-limit';
 import { createSession, cookieOptions, deviceCookie, sessionCookie } from './session';
 import { HttpError } from '@/lib/http';
+import { SupportTicket } from '@/lib/db/models/support';
 
 export async function register(data: unknown, request: Request) {
   const input = registerSchema.parse(data);
@@ -52,7 +53,12 @@ export async function login(data: unknown, request: Request) {
     const existing=existingToken?await TrustedDevice.findOne({tokenHash:hashToken(existingToken),userId:user._id,authVersion:user.authVersion,deviceCategory,expiresAt:{$gt:new Date()}}):null;
     if(!existing){
       const active=await TrustedDevice.countDocuments({userId:user._id,deviceCategory,expiresAt:{$gt:new Date()}});
-      if(active>=1){throw new HttpError(409,'A '+deviceCategory+' device is already registered. Open My Devices and contact support to replace it.');}
+      if(active>=1){
+        const subject='Device replacement request';
+        const pending=await SupportTicket.findOne({userId:user._id,category:'device',subject,status:{$ne:'resolved'}});
+        if(!pending){await SupportTicket.create({userId:user._id,category:'device',subject,message:'Password-verified login from a new '+deviceCategory+' browser/device was blocked. Please verify ownership and approve replacement of the registered '+deviceCategory+' device.',priority:'normal'});}
+        throw new HttpError(409,'A '+deviceCategory+' device is already registered. A device replacement request has been sent to Academy support for review.');
+      }
       const token=newToken(),maxAge=60*60*24*30;await TrustedDevice.create({userId:user._id,authVersion:user.authVersion,tokenHash:hashToken(token),userAgentHash:hashToken(ua),deviceCategory,deviceLabel:mobile?'Mobile device':'Desktop / laptop',lastSeenAt:new Date(),registeredAt:new Date(),expiresAt:new Date(Date.now()+maxAge*1000)});jar.set(deviceCookie,token,{...cookieOptions,maxAge});
     }
   }
