@@ -14,7 +14,7 @@ function subscribeHash(callback: () => void) {
 const readHash = () => window.location.hash;
 const serverHash = () => '';
 const copy: Record<Mode, { title: string; intro: string; submit: string }> = {
-  register: { title: 'Begin your journey.', intro: 'Create your account and make room for something beautiful: a deeper understanding of skin.', submit: 'Create my account' },
+  register: { title: 'Begin your journey.', intro: 'Create your account and make room for something beautiful: a deeper understanding of skin.', submit: 'Continue with email' },
   login: { title: 'Welcome back.', intro: 'A little more knowledge. A little more confidence. Sign in to your learning space.', submit: 'Sign in' },
   verify: { title: 'A little reassurance.', intro: 'If your request is eligible, a six-digit security code will arrive by email. Enter it below within 10 minutes. Check your spam folder, too.', submit: 'Verify & continue' },
   forgot: { title: 'Let’s get you back.', intro: 'Enter your email address. If you have an account, we’ll send you a secure password reset link.', submit: 'Send reset link' },
