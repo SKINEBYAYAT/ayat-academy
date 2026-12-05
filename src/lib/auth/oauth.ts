@@ -103,10 +103,10 @@ async function verifyIdentityToken(provider: OAuthProvider, token: string, expec
   if (header.alg !== 'RS256' || typeof header.kid !== 'string') throw new HttpError(401, 'The identity provider used an unsupported signing method.');
   const jwksResponse = await fetch(config.jwks, { signal: AbortSignal.timeout(10000), cache: 'no-store' });
   if (!jwksResponse.ok) throw new HttpError(503, 'Could not verify the identity provider response.');
-  const jwks = await jwksResponse.json() as { keys?: Array<JsonWebKey & { kid?: string; alg?: string; use?: string }> };
+  const jwks = await jwksResponse.json() as { keys?: Array<{ kid?: string; alg?: string; use?: string; kty: string; n: string; e: string }> };
   const jwk = jwks.keys?.find(key => key.kid === header.kid && (!key.alg || key.alg === 'RS256') && (!key.use || key.use === 'sig'));
   if (!jwk) throw new HttpError(401, 'The identity provider signing key could not be found.');
-  const key = createPublicKey({ key: jwk, format: 'jwk' });
+  const key = createPublicKey({ key: jwk as never, format: 'jwk' });
   const validSignature = verify('RSA-SHA256', Buffer.from(parts[0] + '.' + parts[1]), key, Buffer.from(parts[2], 'base64url'));
   if (!validSignature) throw new HttpError(401, 'The identity provider signature is invalid.');
   const now = Math.floor(Date.now() / 1000);
@@ -125,7 +125,6 @@ async function verifyIdentityToken(provider: OAuthProvider, token: string, expec
   if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(401, 'The provider returned an invalid email address.');
   return { sub: claims.sub, email, name: typeof claims.name === 'string' ? claims.name.slice(0, 100) : undefined };
 }
-type JsonWebKey = import('node:crypto').JsonWebKey;
 
 async function exchangeCode(provider: OAuthProvider, code: string, verifier: string) {
   const config = providerConfig(provider);
@@ -147,7 +146,7 @@ async function exchangeCode(provider: OAuthProvider, code: string, verifier: str
   });
   const result = await response.json() as { id_token?: string; error?: string };
   if (!response.ok || !result.id_token) throw new HttpError(401, 'Sign-in with the provider could not be completed.');
-  return result.id_token;
+  return result.id_token!;
 }
 
 async function finishSignIn(provider: OAuthProvider, identity: OAuthIdentity, userAgent: string, next = '') {
