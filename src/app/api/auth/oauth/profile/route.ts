@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { connectDB } from '@/lib/db/connect';
 import { assertAuthConfig } from '@/lib/config';
-import { sameOrigin, readJson, errorResponse, HttpError } from '@/lib/http';
+import { sameOrigin, readJson, errorResponse } from '@/lib/http';
 import { rateLimit, requestIp } from '@/lib/auth/rate-limit';
 import { completeOAuthProfile } from '@/lib/auth/oauth';
 import { personName } from '@/lib/auth/validation';
