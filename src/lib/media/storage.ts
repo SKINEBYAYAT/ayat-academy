@@ -82,7 +82,7 @@ export async function saveMedia(file: File, kind: keyof typeof allowed) {
 }
 
 
-function blobUrlFromRef(value?: string | null) {
+export function blobUrlFromRef(value?: string | null) {
   if (!value) return null;
   const candidate = value.startsWith('blob:') ? value.slice(5) : value;
   try {
