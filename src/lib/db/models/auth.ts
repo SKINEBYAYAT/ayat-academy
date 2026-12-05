@@ -1,7 +1,8 @@
 import { Schema, model, models, type InferSchemaType, type Model } from 'mongoose';
 
 const userSchema = new Schema({
-  fullName: { type: String, required: true, maxlength: 100 },\n  profileCompletedAt: Date,
+  fullName: { type: String, required: true, maxlength: 100 },
+  profileCompletedAt: Date,
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   passwordHash: { type: String, required: false, select: false },
   googleSubject: { type: String, unique: true, sparse: true, select: false },
