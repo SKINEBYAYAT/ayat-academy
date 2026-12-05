@@ -192,9 +192,10 @@ async function finishSignIn(provider: OAuthProvider, identity: OAuthIdentity, us
 
   const slotField = mobile ? 'mobileDeviceId' : 'desktopDeviceId';
   const now = new Date();
+  const deviceId = new Types.ObjectId();
   const reserved = await User.findOneAndUpdate(
     { _id: user._id, [slotField]: null },
-    { $set: { [slotField]: new Types.ObjectId() } },
+    { $set: { [slotField]: deviceId } },
     { returnDocument: 'after' },
   );
   if (!reserved) {
@@ -207,7 +208,6 @@ async function finishSignIn(provider: OAuthProvider, identity: OAuthIdentity, us
     });
     throw new HttpError(409, 'A ' + category + ' device is already registered. Academy support must approve its replacement.');
   }
-  const deviceId = reserved[slotField] as Types.ObjectId;
   const token = newToken();
   try {
     await TrustedDevice.create({
