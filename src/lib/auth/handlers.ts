@@ -6,7 +6,6 @@ import { registerSchema, loginSchema, verifySchema, resetSchema } from './valida
 import { hashPassword, verifyPassword, hashToken, newToken } from './crypto';
 import { rateLimit } from './rate-limit';
 import { sendChallenge, resendChallenge } from './challenges';
-c=c.replace("import { SupportTicket } from '@/lib/db/models/support';","import { SupportTicket } from '@/lib/db/models/support';");
 import { createSession, cookieOptions, deviceCookie, sessionCookie } from './session';
 import { HttpError } from '@/lib/http';
 import { SupportTicket } from '@/lib/db/models/support';
