@@ -494,3 +494,7 @@ img,video,svg{max-width:100%}
 .course-video-watermark{position:absolute;z-index:5;top:12%;left:8%;max-width:84%;overflow:hidden;color:rgba(255,255,255,.42);font-size:clamp(10px,1.2vw,14px);font-weight:600;letter-spacing:.08em;text-shadow:0 1px 3px rgba(0,0,0,.9);pointer-events:none;user-select:none;white-space:nowrap;animation:ayat-watermark-drift 41s ease-in-out infinite alternate}
 @keyframes ayat-watermark-drift{0%{transform:translate(0,0)}35%{transform:translate(55px,100px)}70%{transform:translate(160px,45px)}100%{transform:translate(90px,220px)}}
 @media(prefers-reduced-motion:reduce){.course-video-watermark{animation:none}}
+
+
+/* OAuth sign-in options */
+.oauth-options{display:grid;gap:14px;margin-top:20px}.oauth-divider{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:11px}.oauth-divider:before,.oauth-divider:after{content:'';height:1px;background:var(--line);flex:1}.oauth-buttons{display:grid;grid-template-columns:1fr 1fr;gap:10px}.oauth-button{width:100%;min-height:48px;padding:11px 12px;text-align:center;font-size:13px}.auth-help-text{color:var(--muted);font-size:11px;line-height:1.6}@media(max-width:480px){.oauth-buttons{grid-template-columns:1fr}}
