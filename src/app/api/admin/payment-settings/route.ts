@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireUser } from '@/lib/auth/session';
 import { AdminSettings } from '@/lib/db/models/commerce';
 import { errorResponse, readJson, sameOrigin } from '@/lib/http';
+import { auditAdminAction } from '@/lib/audit/admin';
 
 const schema = z.object({
   usdtWallet: z.string().trim().max(200).optional().default(''),
@@ -31,7 +32,7 @@ export async function GET() {
 export async function PATCH(request: Request) {
   try {
     sameOrigin(request);
-    await requireUser(true);
+    const admin = await requireUser(true);
     const input = schema.parse(await readJson(request));
 
     const settings = await AdminSettings.findOneAndUpdate(
@@ -47,6 +48,7 @@ export async function PATCH(request: Request) {
       { upsert: true, new: true, setDefaultsOnInsert: true },
     );
 
+    await auditAdminAction(admin, request, { action: 'payment.settings.updated', targetType: 'payment-settings', summary: 'Updated manual payment instructions and wallet settings' });
     return NextResponse.json({
       settings: {
         usdtWallet: settings.usdtWallet ?? '',
