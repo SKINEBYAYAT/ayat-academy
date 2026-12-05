@@ -11,16 +11,28 @@ const providers = ['google', 'apple'] as const;
 
 async function finish(request: Request, providerName: string, values: { code: string; state: string }) {
   const base = getAppUrl();
+  let stage = 'validate-provider';
   try {
     if (!providers.includes(providerName as OAuthProvider)) throw new HttpError(404, 'Sign-in provider not found.');
     if (!values.code || !values.state) throw new HttpError(400, 'The provider did not return a complete sign-in response.');
+    stage = 'validate-configuration';
     assertAuthConfig();
+    stage = 'database-connection';
     await connectDB();
+    stage = 'rate-limit';
     await rateLimit('oauth-callback:' + requestIp(request) + ':' + providerName, 20);
+    stage = 'provider-callback';
     const result = await completeOAuthCallback(providerName as OAuthProvider, values.code, values.state, request);
+    stage = 'redirect';
     return NextResponse.redirect(new URL(result.redirect, base), 303);
   } catch (error) {
-    console.error('OAuth callback failed', { provider: providerName, error: error instanceof Error ? error.name : 'UnknownError' });
+    console.error('OAuth callback failed', {
+      provider: providerName,
+      stage,
+      error: error instanceof Error ? error.name : 'UnknownError',
+      status: error instanceof HttpError ? error.status : undefined,
+      reason: error instanceof HttpError ? error.message : undefined,
+    });
     return NextResponse.redirect(new URL('/login?oauth=failed', base), 303);
   }
 }
