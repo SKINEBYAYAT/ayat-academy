@@ -24,6 +24,8 @@ const copy: Record<Mode, { title: string; intro: string; submit: string }> = {
 export function AuthForm({ mode, next = '', googleEnabled = false, appleEnabled = false, oauthError = false }: { mode: Mode; next?: string; googleEnabled?: boolean; appleEnabled?: boolean; oauthError?: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [registrationStep, setRegistrationStep] = useState<1 | 2>(1);
+  const [registrationEmail, setRegistrationEmail] = useState('');
   const [error, setError] = useState(oauthError ? 'Sign-in could not be completed. Please try again or use your email and password.' : '');
   const [message, setMessage] = useState('');
   const hash = useSyncExternalStore(subscribeHash, readHash, serverHash);
@@ -51,7 +53,13 @@ export function AuthForm({ mode, next = '', googleEnabled = false, appleEnabled 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError(''); setMessage('');
     const form = new FormData(event.currentTarget);
+    if (mode === 'register' && registrationStep === 1) {
+      const emailValue = String(form.get('email') ?? '').trim();
+      if (!emailValue) { setError('Enter your email address to continue.'); setBusy(false); return; }
+      setRegistrationEmail(emailValue); setRegistrationStep(2); setBusy(false); return;
+    }
     const data: Record<string, unknown> = Object.fromEntries(form.entries());
+    if (mode === 'register') data.email = registrationEmail;
     if (mode === 'verify') data.challenge = token;
     if (mode === 'reset') data.token = token;
     try {
@@ -73,16 +81,17 @@ export function AuthForm({ mode, next = '', googleEnabled = false, appleEnabled 
     {(error || tokenError) && <div role="alert" className="notice error">{error || tokenError}</div>}
     {message && <div role="status" className="notice">{message}</div>}
     {!done && <>
-      {mode === 'register' && <label className="field">Full name<input name="fullName" autoComplete="name" placeholder="Your full name" required minLength={2} maxLength={100} /></label>}
-      {['register', 'login', 'forgot'].includes(mode) && <label className="field">Email address<input name="email" type="email" autoComplete="email" placeholder="you@example.com" required maxLength={254} /></label>}
-      {['register', 'login', 'reset'].includes(mode) && <label className="field">{mode === 'reset' ? 'New password' : 'Password'}<input name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} placeholder={mode === 'login' ? 'Your password' : 'At least 8 characters'} required minLength={mode === 'login' ? 1 : 8} maxLength={72} />{mode !== 'login' && <small>Use 8 or more characters and include at least one letter. A unique passphrase works well.</small>}</label>}
-      {['register', 'reset'].includes(mode) && <label className="field">Confirm password<input name="passwordConfirmation" type="password" autoComplete="new-password" placeholder="Enter the same password again" required minLength={8} maxLength={72} /></label>}
+      {mode === 'register' && registrationStep === 2 && <><label className="field">First name<input name="firstName" autoComplete="given-name" placeholder="First name" required maxLength={50} /></label><label className="field">Last name<input name="lastName" autoComplete="family-name" placeholder="Last name" required maxLength={50} /></label><label className="field">Email address<input name="email" type="email" value={registrationEmail} readOnly /></label></>}
+      {((mode === 'register' && registrationStep === 1) || ['login', 'forgot'].includes(mode)) && <label className="field">Email address<input name="email" type="email" autoComplete="email" placeholder="you@example.com" required maxLength={254} /></label>}
+      {((mode === 'register' && registrationStep === 2) || ['login', 'reset'].includes(mode)) && <label className="field">{mode === 'reset' ? 'New password' : 'Password'}<input name="password" type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} placeholder={mode === 'login' ? 'Your password' : 'At least 8 characters'} required minLength={mode === 'login' ? 1 : 8} maxLength={72} />{mode !== 'login' && <small>Use 8 or more characters and include at least one letter. A unique passphrase works well.</small>}</label>}
+      {((mode === 'register' && registrationStep === 2) || mode === 'reset') && <label className="field">Confirm password<input name="passwordConfirmation" type="password" autoComplete="new-password" placeholder="Enter the same password again" required minLength={8} maxLength={72} /></label>}
       {mode === 'login' && <div className="form-row"><span>Make yourself at home.</span><Link className="text-link" href="/forgot-password">Forgot password?</Link></div>}
       {mode === 'verify' && <><label className="field">Security code<input className="code-input" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" minLength={6} maxLength={6} placeholder="000000" required /></label><p className="auth-help-text">New devices are verified by email. Administrators must verify every sign-in.</p></>}
-      <button className="button" type="submit" disabled={busy || (['verify', 'reset'].includes(mode) && !/^[A-Za-z0-9_-]{43}$/.test(token))}>{busy ? 'Please wait…' : content.submit}<ArrowRight size={16} aria-hidden="true" /></button>
+      {mode === 'register' && registrationStep === 2 && <button className="text-link" type="button" onClick={() => { setRegistrationStep(1); setError(''); }}>← Back to email</button>}
+      <button className="button" type="submit" disabled={busy || (['verify', 'reset'].includes(mode) && !/^[A-Za-z0-9_-]{43}$/.test(token))}>{busy ? 'Please wait…' : mode === 'register' && registrationStep === 2 ? 'Create my account' : content.submit}<ArrowRight size={16} aria-hidden="true" /></button>
     </>}
   </form>
-  {['login', 'register'].includes(mode) && <div className="oauth-options">
+  {(mode === 'login' || (mode === 'register' && registrationStep === 1)) && <div className="oauth-options">
     {(googleEnabled || appleEnabled) ? <><div className="oauth-divider"><span>Or continue with</span></div><div className="oauth-buttons">
       {googleEnabled && <Link className="button secondary oauth-button" href={safeNext ? "/api/auth/oauth/google?next=" + encodeURIComponent(safeNext) : "/api/auth/oauth/google"}>Continue with Google</Link>}
       {appleEnabled && <Link className="button secondary oauth-button" href={safeNext ? "/api/auth/oauth/apple?next=" + encodeURIComponent(safeNext) : "/api/auth/oauth/apple"}>Continue with Apple</Link>}
