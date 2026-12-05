@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireUser } from '@/lib/auth/session';
 import { errorResponse, HttpError, sameOrigin } from '@/lib/http';
+import { auditAdminAction } from '@/lib/audit/admin';
 import { createMuxDirectUpload, getMuxAsset, getMuxDirectUpload, muxAssetRef } from '@/lib/media/mux';
 
 export const runtime = 'nodejs';
@@ -9,7 +10,7 @@ export const maxDuration = 60;
 export async function POST(request: Request) {
   try {
     sameOrigin(request);
-    await requireUser(true);
+    const admin = await requireUser(true);
 
     if (process.env.MEDIA_PROVIDER?.trim() !== 'mux') {
       throw new HttpError(503, 'Mux video uploads are not enabled.');
@@ -19,6 +20,7 @@ export async function POST(request: Request) {
     const origin = request.headers.get('origin');
     if (!origin) throw new HttpError(403, 'Request origin is not allowed.');
     const upload = await createMuxDirectUpload(origin);
+    await auditAdminAction(admin, request, { action: 'media.video_upload.created', targetType: 'mux-upload', targetId: upload.id, summary: 'Created a restricted video upload URL' });
     return NextResponse.json({
       uploadId: upload.id,
       uploadUrl: upload.url,
