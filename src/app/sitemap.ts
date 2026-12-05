@@ -1,10 +1,12 @@
 import type { MetadataRoute } from 'next';
+import { connectDB } from '@/lib/db/connect';
 import { Course } from '@/lib/db/models/courses';
 
 export const dynamic = 'force-dynamic';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = process.env.APP_URL || 'http://localhost:3000';
+  await connectDB();
   const courses = await Course.find({ published: true }).select('slug updatedAt').sort({ updatedAt: -1 }).lean();
 
   return [
