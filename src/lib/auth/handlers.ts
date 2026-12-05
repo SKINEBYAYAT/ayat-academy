@@ -1,5 +1,6 @@
 import 'server-only';
 import { cookies } from 'next/headers';
+import { Types } from 'mongoose';
 import { NextResponse } from 'next/server';
 import { User, Session, TrustedDevice, VerificationCode } from '@/lib/db/models/auth';
 import { registerSchema, loginSchema, verifySchema, resetSchema, forgotSchema, resendSchema } from './validation';
@@ -103,17 +104,21 @@ export async function verify(data: unknown, request: Request) {
       deviceCategory, expiresAt: { $gt: new Date() },
     }) : null;
 
-    if (!existing) {
+    const slotField = mobile ? 'mobileDeviceId' : 'desktopDeviceId';
+    if (existing) {
+      if (!user[slotField]) await User.updateOne({ _id: user._id, [slotField]: null }, { $set: { [slotField]: existing._id } });
+    } else {
       const now = new Date();
+      const oldSlotId = user[slotField];
+      if (oldSlotId) {
+        const slotDevice = await TrustedDevice.findOne({ _id: oldSlotId, userId: user._id, deviceCategory, expiresAt: { $gt: now } });
+        if (!slotDevice) await User.updateOne({ _id: user._id, [slotField]: oldSlotId }, { $unset: { [slotField]: 1 } });
+      }
       await TrustedDevice.deleteMany({ userId: user._id, deviceCategory, expiresAt: { $lte: now } });
-      const active = await TrustedDevice.countDocuments({
-        userId: user._id, deviceCategory, expiresAt: { $gt: now },
-      });
+      const active = await TrustedDevice.countDocuments({ userId: user._id, deviceCategory, expiresAt: { $gt: now } });
       if (active >= 1) {
         const subject = 'Device replacement request';
-        const pending = await SupportTicket.findOne({
-          userId: user._id, category: 'device', subject, status: { $ne: 'resolved' },
-        });
+        const pending = await SupportTicket.findOne({ userId: user._id, category: 'device', subject, status: { $ne: 'resolved' } });
         if (!pending) await SupportTicket.create({
           userId: user._id, category: 'device', deviceCategory, subject,
           message: 'Email-verified login from a new ' + deviceCategory + ' browser/device was blocked. Please verify ownership and approve replacement of the registered ' + deviceCategory + ' device.',
@@ -124,15 +129,23 @@ export async function verify(data: unknown, request: Request) {
 
       const token = newToken();
       const maxAge = 60 * 60 * 24 * 3650;
+      const deviceId = new Types.ObjectId();
+      const reserved = await User.findOneAndUpdate(
+        { _id: user._id, [slotField]: null },
+        { $set: { [slotField]: deviceId } },
+        { returnDocument: 'after' },
+      );
+      if (!reserved) throw new HttpError(409, 'A device of this type is already being registered. Please sign in again.');
       try {
         await TrustedDevice.create({
-          userId: user._id, authVersion: user.authVersion, tokenHash: hashToken(token),
+          _id: deviceId, userId: user._id, authVersion: user.authVersion, tokenHash: hashToken(token),
           userAgentHash: hashToken(ua), deviceCategory,
           deviceLabel: mobile ? 'Mobile device' : 'Desktop / laptop',
           lastSeenAt: now, registeredAt: now,
           expiresAt: new Date(now.getTime() + maxAge * 1000),
         });
       } catch (error) {
+        await User.updateOne({ _id: user._id, [slotField]: deviceId }, { $unset: { [slotField]: 1 } });
         if ((error as { code?: number }).code === 11000) {
           throw new HttpError(409, 'A device of this type was registered at the same time. Please sign in again.');
         }
@@ -165,7 +178,7 @@ export async function reset(data: unknown) {
   const passwordHash = await hashPassword(input.password);
   const challenge = await VerificationCode.findOneAndDelete({ tokenHash: hashToken(input.token), codeHash: hashToken(`${input.token}:${input.token}`), purpose: 'reset', expiresAt: { $gt: new Date() } });
   if (!challenge) throw new HttpError(400, 'Invalid or expired reset link.');
-  const user = await User.findOneAndUpdate({ _id: challenge.userId, authVersion: challenge.authVersion }, { $set: { passwordHash }, $inc: { authVersion: 1 } });
+  const user = await User.findOneAndUpdate({ _id: challenge.userId, authVersion: challenge.authVersion }, { $set: { passwordHash }, $inc: { authVersion: 1 }, $unset: { mobileDeviceId: 1, desktopDeviceId: 1 } });
   if (!user) throw new HttpError(400, 'This reset link is no longer valid.');
   await Promise.all([Session.deleteMany({ userId: user._id }), TrustedDevice.deleteMany({ userId: user._id }), VerificationCode.deleteMany({ userId: user._id })]);
   return NextResponse.json({ message: 'Password updated. Sign in with your new password.' });
