@@ -7,3 +7,4 @@ export const loginSchema = z.object({ email, password: z.string().min(1).max(200
 export const verifySchema = z.object({ challenge: z.string().min(40).max(100), code: z.string().regex(/^\d{6}$/), trustDevice: z.boolean().default(false) });
 export const challengeSchema = z.object({ challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/) });
 export const resetSchema = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/), password });
+export const forgotSchema = z.object({ email });
