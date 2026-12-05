@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - roadmap-phase-2-growth
+      - security-hardening-product-completion
   pull_request:
     branches:
       - main
@@ -36,6 +37,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
