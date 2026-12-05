@@ -6,6 +6,7 @@ import { ExamAttempt, ExamQuestion } from '@/lib/db/models/exams';
 import { ensureCertificateForCompletion } from '@/lib/certificates/service';
 import { getPublishedCourseTree, progressStats, requireCourseAccess } from '@/lib/learning/service';
 import { errorResponse, HttpError, readJson, sameOrigin } from '@/lib/http';
+import { rateLimit } from '@/lib/auth/rate-limit';
 
 const submitSchema = z.object({ answers: z.array(z.object({ questionId: z.string().regex(/^[a-f\d]{24}$/i), selectedIndex: z.number().int().min(0).max(5) })).min(1) });
 
@@ -13,6 +14,7 @@ export async function GET(_: Request, context: { params: Promise<{ courseId: str
   try {
     const user = await requireUser();
     const { courseId } = await context.params;
+    await rateLimit('exam:' + user._id + ':' + courseId, 20);
     const course = await requireCourseAccess(user._id, courseId, user.role === 'admin');
     if (!course.examEnabled) throw new HttpError(404, 'Exam is not enabled.');
     const tree = await getPublishedCourseTree(course._id);
