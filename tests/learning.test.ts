@@ -28,8 +28,8 @@ test('progress percentage counts required lessons only', () => {
   });
 
   assert.deepEqual(progressStats(lessons, ['c']), {
-    requiredCount: 2,
-    completedRequired: 0,
+    lessonCount: 2,
+    completedCount: 0,
     percentage: 0,
   });
 });
