@@ -46,7 +46,7 @@ function appleClientSecret(config: ReturnType<typeof providerConfig> & { private
   return input + '.' + b64(signature);
 }
 
-export async function createOAuthAuthorization(provider: OAuthProvider) {
+export async function createOAuthAuthorization(provider: OAuthProvider, next = '') {
   const config = providerConfig(provider);
   const jar = await cookies();
   const state = randomBytes(32).toString('base64url');
@@ -70,6 +70,8 @@ export async function createOAuthAuthorization(provider: OAuthProvider) {
   jar.set(cookieName('state'), state, options);
   jar.set(cookieName('nonce'), nonce, options);
   jar.set(cookieName('verifier'), verifier, options);
+  const safeNext = next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/admin') && !next.startsWith('/api/') ? next : '';
+  jar.set(cookieName('next'), safeNext, options);
   return config.authorize + '?' + params.toString();
 }
 
@@ -138,7 +140,7 @@ async function exchangeCode(provider: OAuthProvider, code: string, verifier: str
   return result.id_token;
 }
 
-async function finishSignIn(provider: OAuthProvider, identity: OAuthIdentity, userAgent: string) {
+async function finishSignIn(provider: OAuthProvider, identity: OAuthIdentity, userAgent: string, next = '') {
   const field = provider === 'google' ? 'googleSubject' : 'appleSubject';
   let user = await User.findOne({ [field]: identity.sub });
   if (!user) {
@@ -187,11 +189,16 @@ async function finishSignIn(provider: OAuthProvider, identity: OAuthIdentity, us
   }) : null;
   if (existing) {
     await createSession(user);
-    return { redirect: '/dashboard' };
+    return { redirect: next || '/dashboard' };
   }
 
   const slotField = mobile ? 'mobileDeviceId' : 'desktopDeviceId';
   const now = new Date();
+  const currentSlot = user.get(slotField) as Types.ObjectId | undefined;
+  if (currentSlot) {
+    const activeSlot = await TrustedDevice.exists({ _id: currentSlot, userId: user._id, deviceCategory: category, expiresAt: { $gt: now } });
+    if (!activeSlot) await User.updateOne({ _id: user._id, [slotField]: currentSlot }, { $unset: { [slotField]: 1 } });
+  }
   const deviceId = new Types.ObjectId();
   const reserved = await User.findOneAndUpdate(
     { _id: user._id, [slotField]: null },
@@ -222,7 +229,7 @@ async function finishSignIn(provider: OAuthProvider, identity: OAuthIdentity, us
   }
   jar.set(deviceCookie, token, { ...cookieOptions, maxAge: 10 * 365 * 24 * 60 * 60 });
   await createSession(user);
-  return { redirect: '/dashboard' };
+  return { redirect: next || '/dashboard' };
 }
 
 export async function completeOAuthCallback(provider: OAuthProvider, code: string, state: string, request: Request) {
@@ -230,10 +237,12 @@ export async function completeOAuthCallback(provider: OAuthProvider, code: strin
   const expectedState = jar.get(cookieName('state'))?.value ?? '';
   const nonce = jar.get(cookieName('nonce'))?.value ?? '';
   const verifier = jar.get(cookieName('verifier'))?.value ?? '';
-  for (const part of ['state', 'nonce', 'verifier']) jar.set(cookieName(part), '', { ...cookieOptions, sameSite: provider === 'apple' ? 'none' : 'lax', maxAge: 0 });
+  const requestedNext = jar.get(cookieName('next'))?.value ?? '';
+  const next = requestedNext.startsWith('/') && !requestedNext.startsWith('//') && !requestedNext.startsWith('/admin') && !requestedNext.startsWith('/api/') ? requestedNext : '';
+  for (const part of ['state', 'nonce', 'verifier', 'next']) jar.set(cookieName(part), '', { ...cookieOptions, sameSite: provider === 'apple' ? 'none' : 'lax', maxAge: 0 });
   if (!expectedState || !nonce || !verifier || !state || !safeEqual(expectedState, state)) throw new HttpError(401, 'The sign-in request expired or could not be verified. Please try again.');
   if (code.length > 4096) throw new HttpError(400, 'The provider returned an invalid authorization code.');
   const identityToken = await exchangeCode(provider, code, verifier);
   const identity = await verifyIdentityToken(provider, identityToken, nonce);
-  return finishSignIn(provider, identity, request.headers.get('user-agent') ?? '');
+  return finishSignIn(provider, identity, request.headers.get('user-agent') ?? '', next);
 }
