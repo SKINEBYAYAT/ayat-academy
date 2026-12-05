@@ -3,7 +3,7 @@ import { z } from 'zod';
 import mongoose from 'mongoose';
 import { requireUser } from '@/lib/auth/session';
 import { CourseProgress } from '@/lib/db/models/courses';
-import { getPublishedCourseTree, isLessonAccessible, progressStats, requireCourseAccess } from '@/lib/learning/service';
+import { getPublishedCourseTree, isLessonAccessible, isVideoCompletionEligible, progressStats, requireCourseAccess } from '@/lib/learning/service';
 import { errorResponse, HttpError, readJson, sameOrigin } from '@/lib/http';
 import { ensureCertificateForCompletion } from '@/lib/certificates/service';
 import { rateLimit } from '@/lib/auth/rate-limit';
@@ -56,15 +56,34 @@ export async function PATCH(request: Request, context: { params: Promise<{ cours
       throw new HttpError(403, 'Complete the earlier required lessons before continuing.');
     }
 
+    const now = new Date();
+    const previousVideoPosition = Number(existingProgress?.videoPositions?.get(String(lesson._id)) ?? 0);
+    const lastVideoUpdate = existingProgress?.videoPositionUpdatedAt?.get(String(lesson._id));
+    let acceptedVideoPosition = previousVideoPosition;
+    if (input.videoPositionSeconds != null) {
+      const elapsedSeconds = lastVideoUpdate
+        ? Math.max(0, (now.getTime() - new Date(lastVideoUpdate).getTime()) / 1000)
+        : 20;
+      const maxForwardPosition = previousVideoPosition + Math.max(20, Math.min(45, elapsedSeconds) * 1.5 + 5);
+      if (input.videoPositionSeconds > maxForwardPosition) {
+        throw new HttpError(429, 'Video progress cannot jump forward. Continue watching before marking this lesson complete.');
+      }
+      acceptedVideoPosition = Math.max(previousVideoPosition, Math.floor(input.videoPositionSeconds));
+    }
+    if (input.completedLessonId && !isVideoCompletionEligible(lesson, acceptedVideoPosition)) {
+      throw new HttpError(403, 'Watch at least 80% of this lesson video before marking it complete.');
+    }
+
     const update: Record<string, unknown> = {
       currentLessonId: lesson._id,
-      lastAccessedAt: new Date(),
+      lastAccessedAt: now,
     };
     if (input.completedLessonId && !repairedCompleted.has(input.completedLessonId)) {
       validCompletedIds.push(new mongoose.Types.ObjectId(input.completedLessonId));
     }
     if (input.videoPositionSeconds != null) {
-      update['videoPositions.' + String(lesson._id)] = Math.floor(input.videoPositionSeconds);
+      update['videoPositions.' + String(lesson._id)] = acceptedVideoPosition;
+      update['videoPositionUpdatedAt.' + String(lesson._id)] = now;
     }
     const operations: Record<string, unknown> = { $set: { ...update, completedLessonIds: validCompletedIds } };
 
