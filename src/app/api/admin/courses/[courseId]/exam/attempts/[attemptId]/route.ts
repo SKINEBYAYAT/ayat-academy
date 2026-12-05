@@ -62,14 +62,19 @@ export async function POST(
     const passed = scorePercent >= (course.examPassPercent ?? 70);
     const nextAttemptAt = passed ? undefined : new Date(Date.now() + (course.examRetakeDays ?? 15) * 24 * 60 * 60 * 1000);
 
-    attempt.status = 'graded';
-    attempt.scorePercent = Math.min(100, scorePercent);
-    attempt.passed = passed;
-    attempt.feedback = input.feedback;
-    attempt.gradedBy = admin._id;
-    attempt.gradedAt = new Date();
-    attempt.nextAttemptAt = nextAttemptAt;
-    await attempt.save();
+    const update: Record<string, unknown> = { $set: {
+      answers: attempt.answers,
+      status: 'graded',
+      scorePercent: Math.min(100, scorePercent),
+      passed,
+      feedback: input.feedback,
+      gradedBy: admin._id,
+      gradedAt: new Date(),
+    } };
+    if (nextAttemptAt) (update.$set as Record<string, unknown>).nextAttemptAt = nextAttemptAt;
+    else update.$unset = { nextAttemptAt: 1 };
+    const graded = await ExamAttempt.updateOne({ _id: attempt._id, status: 'pending_review' }, update);
+    if (graded.modifiedCount !== 1) throw new HttpError(409, 'This assessment has already been graded by another administrator.');
 
     let certificateId: string | null = null;
     if (passed) {
