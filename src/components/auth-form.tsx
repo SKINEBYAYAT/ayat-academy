@@ -82,7 +82,13 @@ export function AuthForm({ mode, next = '', googleEnabled = false, appleEnabled 
       <button className="button" type="submit" disabled={busy || (['verify', 'reset'].includes(mode) && !/^[A-Za-z0-9_-]{43}$/.test(token))}>{busy ? 'Please wait…' : content.submit}<ArrowRight size={16} aria-hidden="true" /></button>
     </>}
   </form>
-  {['login', 'register'].includes(mode) && <div className="oauth-options">\n    {(googleEnabled || appleEnabled) ? <><div className="oauth-divider"><span>Or continue with</span></div><div className="oauth-buttons">\n      {googleEnabled && <Link className="button secondary oauth-button" href="/api/auth/oauth/google">Continue with Google</Link>}\n      {appleEnabled && <Link className="button secondary oauth-button" href="/api/auth/oauth/apple">Continue with Apple</Link>}\n    </div></> : <p className="auth-help-text">Google and Apple sign-in will appear here once provider credentials are configured.</p>}\n  </div>}\n  {mode === 'verify' && <p className="form-foot">Didn’t receive a code? <button className="resend" onClick={resend} disabled={busy || cooldown > 0 || !token}>{cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend code'}</button><br /><Link className="text-link" href="/login">Start again with a new sign-in</Link></p>}
+  {['login', 'register'].includes(mode) && <div className="oauth-options">
+    {(googleEnabled || appleEnabled) ? <><div className="oauth-divider"><span>Or continue with</span></div><div className="oauth-buttons">
+      {googleEnabled && <Link className="button secondary oauth-button" href="/api/auth/oauth/google">Continue with Google</Link>}
+      {appleEnabled && <Link className="button secondary oauth-button" href="/api/auth/oauth/apple">Continue with Apple</Link>}
+    </div></> : <p className="auth-help-text">Google and Apple sign-in will appear here once provider credentials are configured.</p>}
+  </div>}
+  {mode === 'verify' && <p className="form-foot">Didn’t receive a code? <button className="resend" onClick={resend} disabled={busy || cooldown > 0 || !token}>{cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend code'}</button><br /><Link className="text-link" href="/login">Start again with a new sign-in</Link></p>}
   {mode === 'register' && <p className="form-foot">Already have an account? <Link className="text-link" href={safeNext ? '/login?next=' + encodeURIComponent(safeNext) : '/login'}>Sign in</Link></p>}
   {mode === 'login' && <p className="form-foot">New to the academy? <Link className="text-link" href={safeNext ? '/register?next=' + encodeURIComponent(safeNext) : '/register'}>Create an account</Link></p>}
   {['forgot', 'reset'].includes(mode) && <p className="form-foot"><Link className="text-link" href={mode === 'reset' && !done ? '/forgot-password' : '/login'}>{mode === 'reset' && !done ? 'Request a new reset link' : 'Back to sign in'}</Link></p>}
