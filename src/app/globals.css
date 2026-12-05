@@ -486,3 +486,11 @@ img,video,svg{max-width:100%}
   }
   .site-header nav.guest>a.button:hover{background:#3c5d4c}
 }
+
+
+/* Visible student watermark discourages casual lesson-video redistribution. */
+.course-video-frame{position:relative;overflow:hidden;border-radius:10px;margin-bottom:28px;background:#111}
+.course-video-frame .course-video{display:block;margin-bottom:0;border-radius:10px}
+.course-video-watermark{position:absolute;z-index:5;top:12%;left:8%;max-width:84%;overflow:hidden;color:rgba(255,255,255,.42);font-size:clamp(10px,1.2vw,14px);font-weight:600;letter-spacing:.08em;text-shadow:0 1px 3px rgba(0,0,0,.9);pointer-events:none;user-select:none;white-space:nowrap;animation:ayat-watermark-drift 41s ease-in-out infinite alternate}
+@keyframes ayat-watermark-drift{0%{transform:translate(0,0)}35%{transform:translate(55px,100px)}70%{transform:translate(160px,45px)}100%{transform:translate(90px,220px)}}
+@media(prefers-reduced-motion:reduce){.course-video-watermark{animation:none}}
