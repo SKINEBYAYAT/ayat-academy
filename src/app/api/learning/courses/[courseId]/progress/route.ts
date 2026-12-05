@@ -23,7 +23,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ cours
     const course = await requireCourseAccess(user._id, courseId, user.role === 'admin');
     const input = schema.parse(await readJson(request));
 
-    let lessonId = input.currentLessonId ?? input.completedLessonId;
+    const lessonId = input.currentLessonId ?? input.completedLessonId;
     if (!lessonId) throw new HttpError(400, 'A lesson is required.');
     if (input.currentLessonId && input.completedLessonId && input.currentLessonId !== input.completedLessonId) {
       throw new HttpError(400, 'You can only complete the lesson currently being updated.');
