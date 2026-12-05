@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { launchReadiness, readinessSummary } from '../src/lib/launch/readiness';
 
-test('launch readiness only marks fully configured production services ready', () => {
+test('launch readiness never marks manual payment onboarding ready before a real transaction test', () => {
   const checks = launchReadiness({
     APP_URL: 'https://academy.example.com',
     MONGODB_URI: 'mongodb://example',
@@ -18,7 +18,8 @@ test('launch readiness only marks fully configured production services ready', (
     CARD_API_KEY: 'secret',
   });
 
-  assert.equal(readinessSummary(checks).allReady, true);
+  assert.equal(checks.find(item => item.key === 'payments')?.ready, false);
+  assert.equal(readinessSummary(checks).allReady, false);
 });
 
 test('launch readiness flags insecure or incomplete production config', () => {
