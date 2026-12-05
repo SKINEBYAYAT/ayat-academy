@@ -5,7 +5,8 @@ import { FinanceEntryForm } from '@/components/admin/finance-entry-form';
 export const dynamic = 'force-dynamic';
 
 function money(minor: number, currency: string) {
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(minor / 100);
+  try { return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(minor / 100); }
+  catch { return (minor / 100).toFixed(2) + ' ' + currency; }
 }
 
 export default async function FinancePage() {
