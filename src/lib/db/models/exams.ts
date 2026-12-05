@@ -41,3 +41,15 @@ examAttemptSchema.index({ userId: 1, courseId: 1, submittedAt: -1 });
 examAttemptSchema.index({ courseId: 1, status: 1, submittedAt: -1 });
 
 export const ExamAttempt = (models.ExamAttempt as Model<InferSchemaType<typeof examAttemptSchema>>) || model('ExamAttempt', examAttemptSchema);
+
+
+const examSubmissionLockSchema = new Schema({
+  userId: ref('User'),
+  courseId: ref('Course'),
+  expiresAt: { type: Date, required: true },
+}, { timestamps: true });
+examSubmissionLockSchema.index({ userId: 1, courseId: 1 }, { unique: true });
+examSubmissionLockSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
+export const ExamSubmissionLock = (models.ExamSubmissionLock as Model<InferSchemaType<typeof examSubmissionLockSchema>>)
+  || model('ExamSubmissionLock', examSubmissionLockSchema);
