@@ -91,7 +91,7 @@ test('Phase 1 production HTTP and MongoDB security integration', { timeout: 3000
     const response = await post('register', { ...account, role: 'admin' }); assert.equal(response.status, 200);
     challenge = (await response.json()).challenge;
     const user = await User.findOne({ email: account.email }).select('+passwordHash'); assert.ok(user);
-    assert.equal(user.role, 'student'); assert.notEqual(user.passwordHash, account.password); assert.match(user.passwordHash, /^\$2/);
+    assert.equal(user.role, 'student'); assert.notEqual(user.passwordHash, account.password); assert.ok(user.passwordHash); assert.match(user.passwordHash, /^\$2/);
     assert.equal(await Session.countDocuments({ userId: user._id }), 0);
     const duplicate = await post('register', account); assert.equal(duplicate.status, 409);
     assert.equal(await User.countDocuments({ email: account.email }), 1);
