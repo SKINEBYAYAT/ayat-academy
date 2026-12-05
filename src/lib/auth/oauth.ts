@@ -57,7 +57,7 @@ export async function createOAuthAuthorization(provider: OAuthProvider) {
     client_id: config.clientId,
     redirect_uri: callback,
     response_type: 'code',
-    scope: provider === 'google' ? 'openid email profile' : 'name email',
+    scope: provider === 'google' ? 'openid email profile' : 'openid name email',
     state,
     nonce: provider === 'apple' ? sha256(nonce) : nonce,
     code_challenge: sha256(verifier),
@@ -66,7 +66,7 @@ export async function createOAuthAuthorization(provider: OAuthProvider) {
   if (provider === 'google') params.set('access_type', 'online');
   else params.set('response_mode', 'form_post');
   const sameSite = provider === 'apple' ? 'none' as const : 'lax' as const;
-  const options = { ...cookieOptions, sameSite, maxAge: 600 };
+  const options = { ...cookieOptions, secure: provider === 'apple' ? true : cookieOptions.secure, sameSite, maxAge: 600 };
   jar.set(cookieName('state'), state, options);
   jar.set(cookieName('nonce'), nonce, options);
   jar.set(cookieName('verifier'), verifier, options);
@@ -142,7 +142,7 @@ async function finishSignIn(provider: OAuthProvider, identity: OAuthIdentity, us
   const field = provider === 'google' ? 'googleSubject' : 'appleSubject';
   let user = await User.findOne({ [field]: identity.sub });
   if (!user) {
-    user = await User.findOne({ email: identity.email });
+    user = await User.findOne({ email: identity.email }).select('+googleSubject +appleSubject');
     if (user) {
       const existingSubject = user.get(field) as string | undefined;
       if (existingSubject && existingSubject !== identity.sub) throw new HttpError(409, 'This email is already linked to a different provider account.');
