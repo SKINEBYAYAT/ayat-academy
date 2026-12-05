@@ -46,74 +46,81 @@ function getEncryptionKey() {
 
 export async function createEncryptedDatabaseBackup() {
   const token = process.env.BLOB_READ_WRITE_TOKEN?.trim();
+  const uri = process.env.BACKUP_MONGODB_URI?.trim();
   if (!token) throw new HttpError(503, 'Backup storage is not configured.');
+  if (!uri) throw new HttpError(503, 'Read-only backup database credentials are not configured.');
   const key = getEncryptionKey();
-  const database = mongoose.connection.db;
-  if (!database) throw new HttpError(503, 'Database is not connected.');
+  const backupConnection = await mongoose.createConnection(uri).asPromise();
 
-  const names = (await database.listCollections({}, { nameOnly: true }).toArray())
-    .map(collection => collection.name)
-    .filter(name => !EXCLUDED_COLLECTIONS.has(name));
-
-  const collections: Record<string, unknown[]> = {};
-  for (const name of names) {
-    const documents = await database.collection(name).find({}).toArray();
-    collections[name] = documents.map(document => serializeBson(document));
-  }
-
-  const createdAt = new Date().toISOString();
-  const payload = Buffer.from(JSON.stringify({ format: 'ayat-academy-backup-v1', createdAt, collections }));
-  if (payload.length > 100 * 1024 * 1024) throw new HttpError(413, 'Database backup exceeds the 100 MB safety limit.');
-
-  const iv = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', key, iv);
-  const encrypted = Buffer.concat([cipher.update(payload), cipher.final()]);
-  const tag = cipher.getAuthTag();
-  const file = Buffer.concat([MAGIC, iv, tag, encrypted]);
-
-  // Verify the GCM authentication tag before storing the backup.
-  const decipher = createDecipheriv('aes-256-gcm', key, iv);
-  decipher.setAuthTag(tag);
-  const verified = Buffer.concat([decipher.update(encrypted), decipher.final()]);
-  if (!verified.equals(payload)) throw new HttpError(500, 'Backup integrity verification failed.');
-
-  const date = createdAt.replace(/[:.]/g, '-');
-  const pathname = 'ayat-academy-backups/' + date.slice(0, 10) + '/backup-' + date + '.enc';
-  await put(pathname, file, {
-    access: 'public',
-    token,
-    addRandomSuffix: false,
-    contentType: 'application/octet-stream',
-  });
-
-  let pruned = 0;
   try {
-    const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
-    let cursor: string | undefined;
-    const expired: string[] = [];
-    do {
-      const page = await list({ prefix: 'ayat-academy-backups/', limit: 1000, cursor, token });
-      for (const blob of page.blobs) {
-        if (new Date(blob.uploadedAt).getTime() < cutoff) expired.push(blob.url);
-      }
-      cursor = page.cursor ?? undefined;
-    } while (cursor);
-    if (expired.length) {
-      await del(expired, { token });
-      pruned = expired.length;
-    }
-  } catch {
-    console.error('Encrypted backup retention cleanup failed.');
-  }
+    const database = backupConnection.db;
+    if (!database) throw new HttpError(503, 'Backup database connection is unavailable.');
 
-  return {
-    pathname,
-    pruned,
-    sizeBytes: file.length,
-    sha256: createHash('sha256').update(file).digest('hex'),
-    collectionCount: names.length,
-    documentCount: Object.values(collections).reduce((sum, docs) => sum + docs.length, 0),
-  };
+    const names = (await database.listCollections({}, { nameOnly: true }).toArray())
+      .map(collection => collection.name)
+      .filter(name => !EXCLUDED_COLLECTIONS.has(name));
+
+    const collections: Record<string, unknown[]> = {};
+    for (const name of names) {
+      const documents = await database.collection(name).find({}).toArray();
+      collections[name] = documents.map(document => serializeBson(document));
+    }
+
+    const createdAt = new Date().toISOString();
+    const payload = Buffer.from(JSON.stringify({ format: 'ayat-academy-backup-v1', createdAt, collections }));
+    if (payload.length > 100 * 1024 * 1024) throw new HttpError(413, 'Database backup exceeds the 100 MB safety limit.');
+
+    const iv = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', key, iv);
+    const encrypted = Buffer.concat([cipher.update(payload), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    const file = Buffer.concat([MAGIC, iv, tag, encrypted]);
+
+    const decipher = createDecipheriv('aes-256-gcm', key, iv);
+    decipher.setAuthTag(tag);
+    const verified = Buffer.concat([decipher.update(encrypted), decipher.final()]);
+    if (!verified.equals(payload)) throw new HttpError(500, 'Backup integrity verification failed.');
+
+    const date = createdAt.replace(/[:.]/g, '-');
+    const pathname = 'ayat-academy-backups/' + date.slice(0, 10) + '/backup-' + date + '.enc';
+    await put(pathname, file, {
+      access: 'public',
+      token,
+      addRandomSuffix: false,
+      contentType: 'application/octet-stream',
+    });
+
+    let pruned = 0;
+    try {
+      const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+      let cursor: string | undefined;
+      const expired: string[] = [];
+      do {
+        const page = await list({ prefix: 'ayat-academy-backups/', limit: 1000, cursor, token });
+        for (const blob of page.blobs) {
+          if (new Date(blob.uploadedAt).getTime() < cutoff) expired.push(blob.url);
+        }
+        cursor = page.cursor ?? undefined;
+      } while (cursor);
+      if (expired.length) {
+        await del(expired, { token });
+        pruned = expired.length;
+      }
+    } catch {
+      console.error('Encrypted backup retention cleanup failed.');
+    }
+
+    return {
+      pathname,
+      pruned,
+      sizeBytes: file.length,
+      sha256: createHash('sha256').update(file).digest('hex'),
+      collectionCount: names.length,
+      documentCount: Object.values(collections).reduce((sum, docs) => sum + docs.length, 0),
+    };
+  } finally {
+    await backupConnection.close();
+  }
 }
 
 export function decryptDatabaseBackup(file: Buffer) {
