@@ -74,6 +74,10 @@ test('Phase 1 production HTTP and MongoDB security integration', { timeout: 3000
       assert.match(await response.text(), /<h1/);
       assert.equal(response.headers.get('x-frame-options'), 'DENY');
     }
+    const sitemap = await fetch(base + '/sitemap.xml');
+    assert.equal(sitemap.status, 200);
+    assert.match(sitemap.headers.get('content-type') ?? '', /xml/i);
+    assert.ok((await sitemap.text()).includes('/courses'));
     for (const page of ['/dashboard', '/admin']) {
       await assertPageRedirect(await fetch(base + page, { redirect: 'manual' }), '/login');
     }
