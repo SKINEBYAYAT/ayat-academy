@@ -8,10 +8,10 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test tests/*.test.ts",
+    "test": "node --conditions=react-server --import tsx --test tests/*.test.ts",
     "admin:create": "tsx --env-file=.env.local scripts/create-admin.ts",
     "db:restore": "tsx --env-file=.env.local scripts/restore-database-backup.ts",
-    "test:integration": "tsx --test tests/integration/*.test.ts"
+    "test:integration": "node --conditions=react-server --import tsx --test tests/integration/*.test.ts"
   },
   "dependencies": {
     "next": "16.5.0",
