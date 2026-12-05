@@ -94,9 +94,9 @@ export function QcmExam({ courseId }: { courseId: string }) {
   if ((data.pendingReview || result?.pendingReview) && !result?.passed) {
     return <div className="panel"><span className="eyebrow">Submitted</span><h2>Awaiting Ayat’s review</h2><p>Your written answers and case-study reasoning have been submitted. Ayat will review them against the course rubric before your result and certificate are finalized.</p></div>;
   }
-  if (data.passed && !result) return <div className="panel"><h2>Assessment passed</h2><p>You have already passed this final assessment.</p></div>;
+  if (data.passed && !result) return <div className="panel"><h2>Assessment passed</h2><p>You have already passed this final assessment.</p>{data.feedback && <p>{data.feedback}</p>}</div>;
   const locked = data.nextAttemptAt && new Date(data.nextAttemptAt) > new Date();
-  if (locked && !result) return <div className="panel"><h2>Retake locked</h2><p>Your next attempt is available on {new Date(data.nextAttemptAt!).toLocaleDateString()}.</p></div>;
+  if (locked && !result) return <div className="panel"><h2>Retake locked</h2>{data.latestScore != null && <p>Your previous result: {data.latestScore}%.</p>}<p>Your next attempt is available on {new Date(data.nextAttemptAt!).toLocaleDateString()}.</p>{data.feedback && <p>{data.feedback}</p>}</div>;
 
   return <div className="exam-shell">
     <div className="panel">
