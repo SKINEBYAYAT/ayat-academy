@@ -1,7 +1,7 @@
 import 'server-only';
 import nodemailer from 'nodemailer';
 import { assertEmailConfig } from '@/lib/config';
-export type EmailKind = 'verification' | 'login' | 'password-reset' | 'purchase' | 'completion' | 'certificate';
+export type EmailKind = 'verification' | 'login' | 'password-reset' | 'purchase' | 'completion' | 'certificate' | 'waitlist-launch';
 export async function sendEmail(message: { to: string; subject: string; text: string; kind: EmailKind }) {
   assertEmailConfig();
   const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, EMAIL_FROM } = process.env;
