@@ -2,6 +2,7 @@ import {NextResponse} from 'next/server';
 import {z} from 'zod';
 import {requireUser} from '@/lib/auth/session';
 import {Course,CourseProgress} from '@/lib/db/models/courses';
+import {getPublishedCourseTree,progressStats} from '@/lib/learning/service';
 import {ExamAttempt} from '@/lib/db/models/exams';
 import {CourseReview} from '@/lib/db/models/growth';
 import {errorResponse,HttpError,readJson,sameOrigin} from '@/lib/http';
