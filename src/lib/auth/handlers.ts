@@ -76,18 +76,43 @@ export async function verify(data: unknown, request: Request) {
   if (consumed.deletedCount !== 1) throw new HttpError(400, 'This code has already been used.');
   const user = await User.findOneAndUpdate({ _id: challenge.userId, authVersion: challenge.authVersion }, { $set: { emailVerifiedAt: new Date() } }, { returnDocument: 'after' });
   if (!user) throw new HttpError(400, 'Please sign in again.');
-  await createSession(user);
-  if (input.trustDevice && user.role !== 'admin') {
-    const ua=request.headers.get('user-agent') ?? '';
-    const mobile=/Android|iPhone|iPad|iPod|Mobile/i.test(ua);
-    const deviceCategory=mobile?'mobile':'desktop';
-    const activeSameCategory=await TrustedDevice.countDocuments({userId:user._id,deviceCategory,expiresAt:{$gt:new Date()}});
-    if(activeSameCategory>=1) throw new HttpError(409, 'A '+deviceCategory+' device is already registered. Open My Devices and contact support to replace it.');
-    const token = newToken();
-    const maxAge = 60 * 60 * 24 * 3650;
-    await TrustedDevice.create({ userId: user._id, authVersion: user.authVersion, tokenHash: hashToken(token), userAgentHash: hashToken(ua), deviceCategory, deviceLabel: mobile ? 'Mobile device' : 'Desktop / laptop', lastSeenAt: new Date(), registeredAt: new Date(), expiresAt: new Date(Date.now() + maxAge * 1000) });
-    (await cookies()).set(deviceCookie, token, { ...cookieOptions, maxAge });
+  if (user.role !== 'admin') {
+    const jar = await cookies();
+    const existingToken = jar.get(deviceCookie)?.value;
+    const ua = request.headers.get('user-agent') ?? '';
+    const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+    const deviceCategory = mobile ? 'mobile' : 'desktop';
+    const existing = existingToken ? await TrustedDevice.findOne({
+      tokenHash: hashToken(existingToken), userId: user._id, authVersion: user.authVersion,
+      deviceCategory, expiresAt: { $gt: new Date() },
+    }) : null;
+    if (!existing) {
+      const active = await TrustedDevice.countDocuments({
+        userId: user._id, deviceCategory, expiresAt: { $gt: new Date() },
+      });
+      if (active >= 1) {
+        const subject = 'Device replacement request';
+        const pending = await SupportTicket.findOne({ userId: user._id, category: 'device', subject, status: { $ne: 'resolved' } });
+        if (!pending) await SupportTicket.create({
+          userId: user._id, category: 'device', deviceCategory, subject,
+          message: 'Password-verified login from a new ' + deviceCategory + ' browser/device was blocked. Please verify ownership and approve replacement of the registered ' + deviceCategory + ' device.',
+          priority: 'normal',
+        });
+        throw new HttpError(409, 'A ' + deviceCategory + ' device is already registered. A device replacement request has been sent to Academy support for review.');
+      }
+      const token = newToken();
+      const maxAge = 60 * 60 * 24 * 3650;
+      await TrustedDevice.create({
+        userId: user._id, authVersion: user.authVersion, tokenHash: hashToken(token),
+        userAgentHash: hashToken(ua), deviceCategory,
+        deviceLabel: mobile ? 'Mobile device' : 'Desktop / laptop',
+        lastSeenAt: new Date(), registeredAt: new Date(),
+        expiresAt: new Date(Date.now() + maxAge * 1000),
+      });
+      jar.set(deviceCookie, token, { ...cookieOptions, maxAge });
+    }
   }
+  await createSession(user);
   return NextResponse.json({ redirect: user.role === 'admin' ? '/admin' : '/dashboard' });
 }
 export async function forgot(_data: unknown) {
