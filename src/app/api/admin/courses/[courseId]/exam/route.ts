@@ -4,6 +4,7 @@ import { requireUser } from '@/lib/auth/session';
 import { Course } from '@/lib/db/models/courses';
 import { ExamQuestion } from '@/lib/db/models/exams';
 import { errorResponse, HttpError, readJson, sameOrigin } from '@/lib/http';
+import { auditAdminAction } from '@/lib/audit/admin';
 
 const settingsSchema = z.object({ action: z.literal('settings'), enabled: z.boolean(), passPercent: z.number().int().min(1).max(100).default(70), retakeDays: z.number().int().min(0).max(365).default(15) });
 const createSchema = z.object({ action: z.literal('create'), question: z.string().trim().min(3).max(1000), options: z.array(z.string().trim().min(1).max(500)).min(2).max(6), correctIndex: z.number().int().min(0).max(5), published: z.boolean().default(true) });
@@ -23,7 +24,7 @@ export async function GET(_: Request, context: { params: Promise<{ courseId: str
 
 export async function POST(request: Request, context: { params: Promise<{ courseId: string }> }) {
   try {
-    sameOrigin(request); await requireUser(true);
+    sameOrigin(request); const admin = await requireUser(true);
     const { courseId } = await context.params;
     const course = await Course.findById(courseId);
     if (!course) throw new HttpError(404, 'Course not found.');
@@ -31,16 +32,19 @@ export async function POST(request: Request, context: { params: Promise<{ course
     if (input.action === 'settings') {
       course.examEnabled = input.enabled; course.examPassPercent = input.passPercent; course.examRetakeDays = input.retakeDays;
       await course.save();
+      await auditAdminAction(admin, request, { action: 'exam.settings.updated', targetType: 'course-exam', targetId: courseId, summary: 'Updated final exam settings' });
       return NextResponse.json({ message: 'Exam settings saved.' });
     }
     if (input.action === 'create') {
       if (input.correctIndex >= input.options.length) throw new HttpError(400, 'Correct answer is outside the options.');
       const count = await ExamQuestion.countDocuments({ courseId });
       const question = await ExamQuestion.create({ courseId, question: input.question, options: input.options, correctIndex: input.correctIndex, published: input.published, order: count });
+      await auditAdminAction(admin, request, { action: 'exam.question.created', targetType: 'exam-question', targetId: String(question._id), summary: 'Created an exam question' });
       return NextResponse.json({ question }, { status: 201 });
     }
     const deleted = await ExamQuestion.findOneAndDelete({ _id: input.id, courseId });
     if (!deleted) throw new HttpError(404, 'Question not found.');
+    await auditAdminAction(admin, request, { action: 'exam.question.deleted', targetType: 'exam-question', targetId: input.id, summary: 'Deleted an exam question' });
     return NextResponse.json({ message: 'Question deleted.' });
   } catch (error) { return errorResponse(error); }
 }
