@@ -10,6 +10,7 @@ const EXCLUDED_COLLECTIONS = new Set([
   'ratelimits',
   'trusteddevices',
   'examsubmissionlocks',
+  'financemutationlocks',
 ]);
 
 function serializeBson(value: unknown): unknown {
