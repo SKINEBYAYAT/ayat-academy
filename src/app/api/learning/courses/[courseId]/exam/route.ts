@@ -39,6 +39,7 @@ export async function POST(request: Request, context: { params: Promise<{ course
     sameOrigin(request);
     const user = await requireUser();
     const { courseId } = await context.params;
+    await rateLimit('exam-submit:' + user._id + ':' + courseId, 5);
     const course = await requireCourseAccess(user._id, courseId, user.role === 'admin');
     if (!course.examEnabled) throw new HttpError(404, 'Exam is not enabled.');
     const tree = await getPublishedCourseTree(course._id);
