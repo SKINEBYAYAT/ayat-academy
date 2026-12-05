@@ -25,6 +25,8 @@ Public pages build without credentials. Authentication requires MongoDB and emai
 | `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` | Required SMTP service credentials. |
 | `SMTP_PORT` | `587` by default with required STARTTLS; `465` uses implicit TLS. |
 | `EMAIL_API_KEY` | Reserved placeholder only; unused by the SMTP adapter. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional Google OpenID Connect sign-in credentials. |
+| `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | Optional Sign in with Apple web credentials. Store the private key as a sensitive server-only variable. |
 
 Whish/card/video placeholders in `.env.example` are for future phases. No payment or video integration is claimed. No secret uses a `NEXT_PUBLIC_` variable.
 
@@ -34,6 +36,7 @@ Whish/card/video placeholders in `.env.example` are for future phases. No paymen
 - `/dashboard`: authenticated account/profile placeholder
 - `/admin`: authenticated administrator overview with live student/course counts
 - `POST /api/auth/register|login|verify|resend|forgot|reset|logout`
+- `GET /api/auth/oauth/google` and `/api/auth/oauth/apple` start provider sign-in; callbacks are `/api/auth/oauth/google/callback` and `/api/auth/oauth/apple/callback`.
 - `GET/PATCH /api/profile`: only the current account; only the full name is editable
 - `GET /api/admin/overview`: administrator only
 
@@ -58,7 +61,7 @@ Models include User, Session, VerificationCode, TrustedDevice, RateLimit, Course
 
 ## Security behavior
 
-- bcrypt cost 12; passwords validated at 12+ characters and no more than 72 UTF-8 bytes.
+- bcrypt cost 12; passwords validated at 8+ characters and no more than 72 UTF-8 bytes.
 - 256-bit opaque session/reset/device tokens; only HMAC-SHA256 digests stored. Codes use cryptographically secure random generation and keyed hashes.
 - Codes/reset links expire in 10 minutes, with explicit expiry checks independent of MongoDB TTL cleanup. Login codes allow five attempts. Atomic consumption blocks concurrent replay.
 - Resending rotates the code, requires 60 seconds since the last send, retains attempt counts, and does not extend the original challenge lifetime. Per-account and per-challenge delivery limits prevent unlimited resend chains.
@@ -93,3 +96,17 @@ Phase 2 must wait until the Phase 1 checks pass. Course CRUD, learning/player/pr
 #   a y a t - a c a d e m y  
  #   a y a t - a c a d e m y  
  
+
+## Google and Apple sign-in
+
+OAuth is optional and remains hidden on the account pages until the corresponding provider credentials are configured. Both providers use authorization-code flow, PKCE, one-time state and nonce checks, server-side token exchange, provider JWKS signature verification, verified-email checks, and the existing trusted-device/session controls. Existing accounts are linked only when the provider confirms the same email address. OAuth-only accounts can set a local password later through the password-reset flow.
+
+Use these exact callback URLs when configuring provider consoles (the origin must match `APP_URL`):
+- Google: `https://ayatacademy.school/api/auth/oauth/google/callback`
+- Apple: `https://ayatacademy.school/api/auth/oauth/apple/callback`
+
+For Google Cloud, configure an OAuth web client, add `ayatacademy.school` as an authorized domain, and add the callback above as an authorized redirect URI. Add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to Vercel as sensitive server-side environment variables.
+
+For Apple, create a Sign in with Apple Services ID, enable Sign in with Apple, associate the primary App ID, add `ayatacademy.school` as a domain, and add the Apple callback above as the Return URL. Set `APPLE_CLIENT_ID` to the Services ID, plus the Apple Team ID, Key ID, and downloaded private key in the matching Vercel variables. Keep the private key secret. The callback uses Apple's form-post response mode and requires HTTPS.
+
+Configure provider credentials in Vercel Preview first, test the complete flow, then add the same production credentials with the production `APP_URL`. Never commit real OAuth secrets. Google and Apple sign-in cannot be fully tested until the provider consoles and credentials are configured.
