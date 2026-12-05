@@ -75,6 +75,13 @@ export function progressStats(
   return { lessonCount: lessonIds.length, completedCount, percentage };
 }
 
+export function isVideoCompletionEligible(lesson: { videoAssetId?: string | null; durationSeconds?: number | null }, positionSeconds: number) {
+  if (!lesson.videoAssetId) return true;
+  const duration = Number(lesson.durationSeconds);
+  if (!Number.isFinite(duration) || duration <= 0) return false;
+  return positionSeconds >= Math.ceil(duration * 0.8);
+}
+
 export function isLessonAccessible(
   lessons: Array<{ _id: unknown; required?: boolean }>,
   completedLessonIds: Array<unknown>,
