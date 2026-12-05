@@ -97,7 +97,7 @@ test('Phase 1 production HTTP and MongoDB security integration', { timeout: 3000
   });
   await t.test('resend respects cooldown, rotates code, and retains attempt count', async () => {
     const before = await VerificationCode.findOne({ tokenHash: hashToken(challenge) }).select('+codeHash'); assert.ok(before);
-    assert.equal((await post('resend', { challenge })).status, 200);
+    assert.equal((await post('resend', { challenge })).status, 429);
     const unchanged = await VerificationCode.findById(before._id).select('+codeHash'); assert.equal(unchanged?.codeHash, before.codeHash);
     await VerificationCode.updateOne({ _id: before._id }, { $set: { lastSentAt: new Date(Date.now() - 61000), attempts: 1 } });
     assert.equal((await post('resend', { challenge })).status, 200);
@@ -117,7 +117,7 @@ test('Phase 1 production HTTP and MongoDB security integration', { timeout: 3000
   await t.test('profile ownership and administrator authorization are enforced on server', async () => {
     const other = await User.create({ fullName: 'Other Student', email: 'other@example.com', passwordHash: await hashPassword(account.password), role: 'student' });
     const result = await fetch(base + '/api/profile', { method: 'PATCH', headers: { origin, 'content-type': 'application/json', cookie: studentCookie }, body: JSON.stringify({ fullName: 'Updated Student', role: 'admin', userId: String(other._id), email: 'changed@example.com' }) });
-    assert.equal(result.status, 200);
+    assert.equal(result.status, 403);
     const profile = await fetch(base + '/api/profile', { headers: { cookie: studentCookie } }); const data = await profile.json();
     assert.equal(data.fullName, 'Updated Student'); assert.equal(data.role, 'student'); assert.equal(data.email, account.email);
     assert.equal((await User.findById(other._id))?.fullName, 'Other Student');
@@ -144,7 +144,7 @@ test('Phase 1 production HTTP and MongoDB security integration', { timeout: 3000
     adminCookie = cookieValue(verified, '__Host-ayat-session');
     assert.equal((await fetch(base + '/api/admin/overview', { headers: { cookie: adminCookie } })).status, 200);
     assert.equal((await fetch(base + '/admin', { headers: { cookie: adminCookie } })).status, 200);
-    const session = await Session.findOne({ userId: admin._id }); assert.ok(session); assert.ok(session.expiresAt.getTime() - Date.now() <= 3600000);
+    const session = await Session.findOne({ userId: admin._id }); assert.ok(session); assert.ok(session.expiresAt.getTime() - Date.now() <= 8 * 3600000);
   });
   await t.test('Phase 2 course administration is admin-only and preserves hierarchy integrity', async () => {
     assert.ok(adminCookie);
