@@ -36,7 +36,7 @@ enrollmentSchema.index({ userId: 1, courseId: 1 }, { unique: true });
 export const Enrollment = (models.Enrollment as Model<InferSchemaType<typeof enrollmentSchema>>) || model('Enrollment', enrollmentSchema);
 const progressSchema = new Schema({
   userId: ref('User'), courseId: ref('Course'), completedLessonIds: [Schema.Types.ObjectId],
-  currentLessonId: Schema.Types.ObjectId, videoPositions: { type: Map, of: Number },
+  currentLessonId: Schema.Types.ObjectId, videoPositions: { type: Map, of: Number }, videoPositionUpdatedAt: { type: Map, of: Date },
   lastAccessedAt: Date, completedAt: Date,
 }, { timestamps: true });
 progressSchema.index({ userId: 1, courseId: 1 }, { unique: true });
