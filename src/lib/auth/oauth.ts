@@ -1,5 +1,5 @@
 import 'server-only';
-import { createHash, createPublicKey, randomBytes, sign, timingSafeEqual, verify } from 'node:crypto';
+import { createHash, createHmac, createPublicKey, randomBytes, sign, timingSafeEqual, verify } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { Types } from 'mongoose';
 import { User, TrustedDevice } from '@/lib/db/models/auth';
@@ -14,6 +14,28 @@ export type OAuthProvider = 'google' | 'apple';
 type OAuthIdentity = { sub: string; email: string; name?: string };
 const COOKIE_PREFIX = process.env.NODE_ENV === 'production' ? '__Host-ayat-oauth-' : 'ayat-oauth-';
 const cookieName = (part: string) => COOKIE_PREFIX + part;
+const profileCookieName = cookieName('profile');
+type PendingOAuthProfile = { provider: OAuthProvider; sub: string; email: string; next: string; exp: number };
+function sealPendingProfile(value: PendingOAuthProfile) {
+  const payload = Buffer.from(JSON.stringify(value)).toString('base64url');
+  const secret = process.env.AUTH_SECRET;
+  if (!secret) throw new HttpError(503, 'Authentication service is not configured.');
+  const signature = createHmac('sha256', secret).update(payload).digest('base64url');
+  return payload + '.' + signature;
+}
+function readPendingProfile(value: string): PendingOAuthProfile {
+  const [payload, signature, extra] = value.split('.');
+  const secret = process.env.AUTH_SECRET;
+  if (!payload || !signature || extra || !secret) throw new HttpError(401, 'Your sign-in session expired. Please try again.');
+  const expected = createHmac('sha256', secret).update(payload).digest();
+  const actual = Buffer.from(signature, 'base64url');
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) throw new HttpError(401, 'Your sign-in session could not be verified. Please try again.');
+  let parsed: PendingOAuthProfile;
+  try { parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as PendingOAuthProfile; }
+  catch { throw new HttpError(401, 'Your sign-in session is invalid. Please try again.'); }
+  if (!['google', 'apple'].includes(parsed.provider) || !parsed.sub || !parsed.email || parsed.exp <= Date.now()) throw new HttpError(401, 'Your sign-in session expired. Please try again.');
+  return parsed;
+}
 function safeReturnPath(value: string) {
   if (!value.startsWith('/') || value.startsWith('//') || value.includes('\\\\')) return '';
   try {
@@ -149,7 +171,7 @@ async function exchangeCode(provider: OAuthProvider, code: string, verifier: str
   return result.id_token!;
 }
 
-async function finishSignIn(provider: OAuthProvider, identity: OAuthIdentity, userAgent: string, next = '') {
+async function finishSignIn(provider: OAuthProvider, identity: OAuthIdentity, userAgent: string, next = '', providedFullName = '') {
   const field = provider === 'google' ? 'googleSubject' : 'appleSubject';
   let user = await User.findOne({ [field]: identity.sub });
   if (!user) {
@@ -169,7 +191,8 @@ async function finishSignIn(provider: OAuthProvider, identity: OAuthIdentity, us
       }
       if (!user) throw new HttpError(409, 'This email is already linked to a different provider account.');
     } else {
-      const fullName = identity.name?.trim().slice(0, 100) || identity.email.split('@')[0].slice(0, 100) || 'Academy Student';
+      const fullName = providedFullName.trim().slice(0, 100);
+      if (!fullName) throw new HttpError(400, 'Please enter your first and last name to finish creating your account.');
       try {
         user = await User.create({ fullName, email: identity.email, emailVerifiedAt: new Date(), role: 'student', [field]: identity.sub });
       } catch (error) {
@@ -253,5 +276,23 @@ export async function completeOAuthCallback(provider: OAuthProvider, code: strin
   if (code.length < 10 || code.length > 4096) throw new HttpError(400, 'The provider returned an invalid authorization code.');
   const identityToken = await exchangeCode(provider, code, verifier);
   const identity = await verifyIdentityToken(provider, identityToken, nonce);
+  const field = provider === 'google' ? 'googleSubject' : 'appleSubject';
+  const existing = await User.exists({ $or: [{ [field]: identity.sub }, { email: identity.email }] });
+  if (!existing) {
+    const jar = await cookies();
+    const pending: PendingOAuthProfile = { provider, sub: identity.sub, email: identity.email, next, exp: Date.now() + 10 * 60 * 1000 };
+    jar.set(profileCookieName, sealPendingProfile(pending), { ...cookieOptions, maxAge: 600, sameSite: 'lax' });
+    return { redirect: '/complete-profile' };
+  }
   return finishSignIn(provider, identity, request.headers.get('user-agent') ?? '', next);
+}
+
+export async function completeOAuthProfile(firstName: string, lastName: string, request: Request) {
+  const jar = await cookies();
+  const value = jar.get(profileCookieName)?.value ?? '';
+  jar.set(profileCookieName, '', { ...cookieOptions, maxAge: 0 });
+  const pending = readPendingProfile(value);
+  const identity: OAuthIdentity = { sub: pending.sub, email: pending.email };
+  const fullName = firstName.trim() + ' ' + lastName.trim();
+  return finishSignIn(pending.provider, identity, request.headers.get('user-agent') ?? '', pending.next, fullName);
 }
