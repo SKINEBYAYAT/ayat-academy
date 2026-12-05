@@ -135,7 +135,7 @@ async function exchangeCode(provider: OAuthProvider, code: string, verifier: str
     client_id: config.clientId,
     code_verifier: verifier,
   });
-  if (provider === 'google') body.set('client_secret', config.clientSecret);
+  if (provider === 'google') body.set('client_secret', process.env.GOOGLE_CLIENT_SECRET!.trim());
   else body.set('client_secret', appleClientSecret(config as Parameters<typeof appleClientSecret>[0]));
   const response = await fetch(config.token, {
     method: 'POST',
