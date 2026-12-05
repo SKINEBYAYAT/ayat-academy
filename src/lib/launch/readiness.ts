@@ -55,6 +55,12 @@ export function launchReadiness(env: EnvLike): ReadinessItem[] {
         : 'MEDIA_PROVIDER is still local-dev or unset. Production uploads need durable cloud storage.',
     },
     {
+      key: 'backup',
+      label: 'Encrypted off-site database backup',
+      ready: Boolean(env.BACKUP_ENCRYPTION_KEY && /^[a-f\\d]{64}$/i.test(env.BACKUP_ENCRYPTION_KEY) && env.BLOB_READ_WRITE_TOKEN),
+      detail: env.BACKUP_ENCRYPTION_KEY && /^[a-f\\d]{64}$/i.test(env.BACKUP_ENCRYPTION_KEY) && env.BLOB_READ_WRITE_TOKEN ? 'Daily AES-256-GCM encrypted backups are configured in Blob storage.' : 'Set a 32-byte hex BACKUP_ENCRYPTION_KEY and configure Vercel Blob storage.',
+    },
+    {
       key: 'cron',
       label: 'Scheduled course launches',
       ready: Boolean(env.CRON_SECRET && env.CRON_SECRET.length >= 32),
