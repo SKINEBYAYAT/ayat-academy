@@ -1,6 +1,6 @@
 'use client';
 
-import { createElement, useEffect, useRef } from 'react';
+import { createElement, useCallback, useEffect, useRef } from 'react';
 
 type MuxElement = HTMLElement & {
   tokens?: { playback?: string };
@@ -27,14 +27,14 @@ export function VideoPlayer({
   const lastSaved = useRef(initialPosition);
   const muxRef = useRef<MuxElement | null>(null);
 
-  async function save(position: number) {
+  const save = useCallback(async (position: number) => {
     await fetch('/api/learning/courses/' + courseId + '/progress', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ currentLessonId: lessonId, videoPositionSeconds: Math.max(0, Math.floor(position)) }),
       keepalive: true,
     }).catch(() => {});
-  }
+  }, [courseId, lessonId]);
 
   useEffect(() => {
     if (!playbackId || !playbackToken) return;
@@ -78,7 +78,7 @@ export function VideoPlayer({
       player.removeEventListener('timeupdate', onTime);
       player.removeEventListener('pause', onPause);
     };
-  }, [playbackId, playbackToken, initialPosition]);
+  }, [playbackId, playbackToken, initialPosition, save]);
 
   if (playbackId && playbackToken) {
     return <div className="course-video-frame">
