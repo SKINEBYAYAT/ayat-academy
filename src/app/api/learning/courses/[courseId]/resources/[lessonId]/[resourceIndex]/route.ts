@@ -56,7 +56,7 @@ export async function GET(
       .slice(0, 120) || 'course-resource';
     const headers = new Headers({
       'Content-Type': upstream.headers.get('content-type') || 'application/octet-stream',
-      'Content-Disposition': \`attachment; filename="\${filename.replace(/["\\]/g, '_')}"; filename*=UTF-8''\${encodeURIComponent(filename)}\`,
+      'Content-Disposition': "attachment; filename=\"" + filename.replace(/["\\]/g, '_') + "\"; filename*=UTF-8''" + encodeURIComponent(filename),
       'Cache-Control': 'private, no-store, max-age=0',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
