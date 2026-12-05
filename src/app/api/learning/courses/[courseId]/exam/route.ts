@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireUser } from '@/lib/auth/session';
 import { CourseProgress } from '@/lib/db/models/courses';
-import { ExamAttempt, ExamQuestion } from '@/lib/db/models/exams';
+import { ExamAttempt, ExamQuestion, ExamSubmissionLock } from '@/lib/db/models/exams';
 import { ensureCertificateForCompletion } from '@/lib/certificates/service';
 import { getPublishedCourseTree, progressStats, requireCourseAccess } from '@/lib/learning/service';
 import { errorResponse, HttpError, readJson, sameOrigin } from '@/lib/http';
@@ -115,17 +115,41 @@ export async function POST(request: Request, context: { params: Promise<{ course
     const retakeDays = course.examRetakeDays ?? 15;
     const nextAttemptAt = !pendingReview && !passed ? new Date(Date.now() + retakeDays * 24 * 60 * 60 * 1000) : undefined;
 
-    await ExamAttempt.create({
-      userId: user._id,
-      courseId: course._id,
-      answers,
-      autoPoints,
-      totalPoints: Math.max(totalPoints, 1),
-      scorePercent: autoScorePercent,
-      passed,
-      status: pendingReview ? 'pending_review' : 'graded',
-      nextAttemptAt,
-    });
+    await ExamSubmissionLock.init();
+    const lockNow = new Date();
+    try {
+      await ExamSubmissionLock.findOneAndUpdate(
+        { userId: user._id, courseId: course._id, expiresAt: { $lte: lockNow } },
+        { $set: { expiresAt: new Date(lockNow.getTime() + 120_000) } },
+        { upsert: true, new: true, setDefaultsOnInsert: true },
+      );
+    } catch (error) {
+      if ((error as { code?: number }).code === 11000) {
+        throw new HttpError(429, 'An assessment submission is already being processed. Please wait.');
+      }
+      throw error;
+    }
+
+    try {
+      const latestAfterLock = await ExamAttempt.findOne({ userId: user._id, courseId: course._id }).sort({ submittedAt: -1 });
+      if (latestAfterLock?.passed) throw new HttpError(409, 'You already passed this exam.');
+      if (latestAfterLock?.status === 'pending_review') throw new HttpError(409, 'Your written assessment is awaiting Ayat’s review.');
+      if (latestAfterLock?.nextAttemptAt && latestAfterLock.nextAttemptAt > new Date()) throw new HttpError(429, 'Your retake is not available yet.');
+
+      await ExamAttempt.create({
+        userId: user._id,
+        courseId: course._id,
+        answers,
+        autoPoints,
+        totalPoints: Math.max(totalPoints, 1),
+        scorePercent: autoScorePercent,
+        passed,
+        status: pendingReview ? 'pending_review' : 'graded',
+        nextAttemptAt,
+      });
+    } finally {
+      await ExamSubmissionLock.deleteOne({ userId: user._id, courseId: course._id });
+    }
 
     let certificateId: string | null = null;
     if (passed) {
