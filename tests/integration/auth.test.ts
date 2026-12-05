@@ -345,7 +345,7 @@ test('Phase 1 production HTTP and MongoDB security integration', { timeout: 3000
     const startProgress = await fetch(base + '/api/learning/courses/' + course._id + '/progress', {
       method: 'PATCH',
       headers: { origin, 'content-type': 'application/json', cookie: studentAuthCookie },
-      body: JSON.stringify({ currentLessonId: String(requiredLesson._id), videoPositionSeconds: 42 }),
+      body: JSON.stringify({ currentLessonId: String(requiredLesson._id), videoPositionSeconds: 30 }),
     });
     assert.equal(startProgress.status, 200);
 
