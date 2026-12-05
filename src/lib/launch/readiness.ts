@@ -57,8 +57,8 @@ export function launchReadiness(env: EnvLike): ReadinessItem[] {
     {
       key: 'backup',
       label: 'Encrypted off-site database backup',
-      ready: Boolean(env.BACKUP_ENCRYPTION_KEY && /^[a-f\d]{64}$/i.test(env.BACKUP_ENCRYPTION_KEY) && env.BLOB_READ_WRITE_TOKEN),
-      detail: env.BACKUP_ENCRYPTION_KEY && /^[a-f\d]{64}$/i.test(env.BACKUP_ENCRYPTION_KEY) && env.BLOB_READ_WRITE_TOKEN ? 'Daily AES-256-GCM encrypted backups are configured in Blob storage.' : 'Set a 32-byte hex BACKUP_ENCRYPTION_KEY and configure Vercel Blob storage.',
+      ready: Boolean(env.BACKUP_ENCRYPTION_KEY && /^[a-f\d]{64}$/i.test(env.BACKUP_ENCRYPTION_KEY) && env.BLOB_READ_WRITE_TOKEN && env.BACKUP_MONGODB_URI),
+      detail: env.BACKUP_ENCRYPTION_KEY && /^[a-f\d]{64}$/i.test(env.BACKUP_ENCRYPTION_KEY) && env.BLOB_READ_WRITE_TOKEN && env.BACKUP_MONGODB_URI ? 'Daily AES-256-GCM backups use dedicated read-only database credentials and Blob storage.' : 'Set a 32-byte hex BACKUP_ENCRYPTION_KEY, BACKUP_MONGODB_URI with read-only access, and Vercel Blob storage.',
     },
     {
       key: 'cron',
