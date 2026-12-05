@@ -20,7 +20,9 @@ type Attempt = {
 
 function AttemptCard({ courseId, attempt }: { courseId: string; attempt: Attempt }) {
   const router = useRouter();
-  const manualAnswers = attempt.answers.filter(answer => answer.questionId && answer.questionId.questionType !== 'qcm');
+  const manualAnswers = attempt.answers.filter(answer => answer.questionId && (answer.questionId.questionType ?? 'qcm') !== 'qcm');
+  const manualMaximum = manualAnswers.reduce((sum, answer) => sum + (answer.questionId.points ?? 1), 0);
+  const qcmMaximum = Math.max(0, attempt.totalPoints - manualMaximum);
   const [scores, setScores] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState('');
   const [busy, setBusy] = useState(false);
@@ -60,7 +62,7 @@ function AttemptCard({ courseId, attempt }: { courseId: string; attempt: Attempt
       <strong>{attempt.userId?.fullName || 'Student'}</strong>
       <span>{attempt.userId?.email || ''}</span>
     </div>
-    <p><small>Submitted {new Date(attempt.submittedAt).toLocaleString()} · Auto-graded QCM: {attempt.autoPoints}/{attempt.totalPoints} points</small></p>
+    <p><small>Submitted {new Date(attempt.submittedAt).toLocaleString()} · Auto-graded QCM: {attempt.autoPoints}/{qcmMaximum} points</small></p>
     <form onSubmit={submit}>
       {manualAnswers.map((answer, index) => {
         const question = answer.questionId;
