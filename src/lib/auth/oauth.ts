@@ -173,9 +173,11 @@ async function exchangeCode(provider: OAuthProvider, code: string, verifier: str
 
 async function finishSignIn(provider: OAuthProvider, identity: OAuthIdentity, userAgent: string, next = '', providedFullName = '') {
   const field = provider === 'google' ? 'googleSubject' : 'appleSubject';
-  let user = await User.findOne({ [field]: identity.sub });
+  let user = await User.findOne({ [field]: identity.sub }).select('+passwordHash');
+  let existingAccountHasPassword = Boolean(user?.passwordHash);
   if (!user) {
-    user = await User.findOne({ email: identity.email }).select('+googleSubject +appleSubject');
+    user = await User.findOne({ email: identity.email }).select('+googleSubject +appleSubject +passwordHash');
+    existingAccountHasPassword = Boolean(user?.passwordHash);
     if (user) {
       const existingSubject = user.get(field) as string | undefined;
       if (existingSubject && existingSubject !== identity.sub) throw new HttpError(409, 'This email is already linked to a different provider account.');
@@ -184,7 +186,7 @@ async function finishSignIn(provider: OAuthProvider, identity: OAuthIdentity, us
           { _id: user._id, $or: [{ [field]: { $exists: false } }, { [field]: null }, { [field]: identity.sub }] },
           { $set: { [field]: identity.sub, emailVerifiedAt: user.emailVerifiedAt ?? new Date() } },
           { returnDocument: 'after' },
-        );
+        ).select('+passwordHash');
       } catch (error) {
         if ((error as { code?: number }).code === 11000) throw new HttpError(409, 'This provider account is already linked to another academy account.');
         throw error;
@@ -194,12 +196,23 @@ async function finishSignIn(provider: OAuthProvider, identity: OAuthIdentity, us
       const fullName = providedFullName.trim().slice(0, 100);
       if (!fullName) throw new HttpError(400, 'Please enter your first and last name to finish creating your account.');
       try {
-        user = await User.create({ fullName, email: identity.email, emailVerifiedAt: new Date(), role: 'student', [field]: identity.sub });
+        user = await User.create({ fullName, email: identity.email, emailVerifiedAt: new Date(), profileCompletedAt: new Date(), role: 'student', [field]: identity.sub });
       } catch (error) {
         if ((error as { code?: number }).code === 11000) throw new HttpError(409, 'An academy account with this email already exists. Sign in with its linked method first.');
         throw error;
       }
     }
+  }
+  if (!user) throw new HttpError(401, 'Could not complete academy sign-in.');
+  if (providedFullName) {
+    user.fullName = providedFullName.trim().slice(0, 100);
+    user.profileCompletedAt = new Date();
+    await user.save();
+  } else if (!existingAccountHasPassword && !user.profileCompletedAt) {
+    const jar = await cookies();
+    const pending: PendingOAuthProfile = { provider, sub: identity.sub, email: identity.email, next: safeReturnPath(next), exp: Date.now() + 10 * 60 * 1000 };
+    jar.set(profileCookieName, sealPendingProfile(pending), { ...cookieOptions, maxAge: 600, sameSite: 'lax' });
+    return { redirect: '/complete-profile' };
   }
   if (!user.emailVerifiedAt) {
     user = await User.findByIdAndUpdate(user._id, { $set: { emailVerifiedAt: new Date() } }, { returnDocument: 'after' });
