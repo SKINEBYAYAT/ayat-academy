@@ -7,6 +7,8 @@ const userSchema = new Schema({
   role: { type: String, enum: ['student', 'admin'], default: 'student', required: true },
   emailVerifiedAt: Date,
   authVersion: { type: Number, default: 0, required: true },
+  mobileDeviceId: { type: Schema.Types.ObjectId, ref: 'TrustedDevice' },
+  desktopDeviceId: { type: Schema.Types.ObjectId, ref: 'TrustedDevice' },
 }, { timestamps: true });
 export type UserData = InferSchemaType<typeof userSchema>;
 export const User = (models.User as Model<UserData>) || model('User', userSchema);
