@@ -16,6 +16,12 @@ Do not publish exploitable details in a public issue. Use GitHub's private vulne
 - Require administrator email verification on every sign-in, use a unique password, and secure the mailbox with MFA.
 - Review Vercel, GitHub, MongoDB Atlas, Blob, and video-provider access after any suspected compromise.
 
+## Encrypted database backups and recovery
+
+The daily maintenance task writes AES-256-GCM encrypted database snapshots to Vercel Blob, verifies the authentication tag before upload, and prunes backups older than 30 days. Authentication sessions, device registrations, one-time verification codes, rate-limit records, and exam submission locks are intentionally excluded; a restore revokes those sessions instead of reviving them.
+
+Keep the separate `BACKUP_ENCRYPTION_KEY` recovery file in a password manager. If the key is lost, the encrypted backups cannot be decrypted. Never commit the key or put it in a ticket or chat. To restore, download an encrypted `.enc` snapshot, set `CONFIRM_RESTORE=YES` and `RESTORE_TARGET_DB` to the exact intended database name, provide the backup key in the local environment, and run `npm run db:restore -- path-to-backup.enc`. The restore utility first creates a fresh encrypted safety backup and refuses to proceed unless the database name matches. Test recovery on a separate database before a real incident.
+
 ## Scope and limitations
 
 Application controls reduce risk but cannot guarantee that a system is impossible to compromise. Production safety also depends on provider account security, environment variables, database network rules, backup isolation, deployment approvals, and timely dependency updates.
