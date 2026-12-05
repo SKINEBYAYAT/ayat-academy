@@ -150,10 +150,7 @@ export async function forgot(data: unknown) {
   const input = forgotSchema.parse(data);
   await rateLimit(`forgot:${input.email}`, 5);
   const user = await User.findOne({ email: input.email });
-  if (user) {
-    const challenge = await sendChallenge(user, 'reset');
-    return NextResponse.json({ redirect: '/reset-password#token=' + encodeURIComponent(challenge) });
-  }
+  if (user) await sendChallenge(user, 'reset');
   return NextResponse.json({ message: 'If an account exists for that address, a password reset link has been sent.' });
 }
 
