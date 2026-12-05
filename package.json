@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "admin:create": "tsx --env-file=.env.local scripts/create-admin.ts",
-    "db:restore": "tsx scripts/restore-database-backup.ts",
+    "db:restore": "tsx --env-file=.env.local scripts/restore-database-backup.ts",
     "test:integration": "tsx --test tests/integration/*.test.ts"
   },
   "dependencies": {
