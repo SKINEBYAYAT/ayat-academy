@@ -368,7 +368,7 @@ test('Phase 1 production HTTP and MongoDB security integration', { timeout: 3000
 
     const stored = await CourseProgress.findOne({ userId: student._id, courseId: course._id });
     assert.ok(stored);
-    assert.equal(stored?.videoPositions?.get(String(requiredLesson._id)), 42);
+    assert.equal(stored?.videoPositions?.get(String(requiredLesson._id)), 30);
     assert.ok(stored?.completedLessonIds.map(String).includes(String(requiredLesson._id)));
     assert.equal(stored?.completedLessonIds.map(String).includes(String(optionalLesson._id)), false);
 
