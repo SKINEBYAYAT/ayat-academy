@@ -56,7 +56,7 @@ export async function login(data: unknown, request: Request) {
       if(active>=1){
         const subject='Device replacement request';
         const pending=await SupportTicket.findOne({userId:user._id,category:'device',subject,status:{$ne:'resolved'}});
-        if(!pending){await SupportTicket.create({userId:user._id,category:'device',subject,message:'Password-verified login from a new '+deviceCategory+' browser/device was blocked. Please verify ownership and approve replacement of the registered '+deviceCategory+' device.',priority:'normal'});}
+        if(!pending){await SupportTicket.create({userId:user._id,category:'device',deviceCategory,subject,message:'Password-verified login from a new '+deviceCategory+' browser/device was blocked. Please verify ownership and approve replacement of the registered '+deviceCategory+' device.',priority:'normal'});}
         throw new HttpError(409,'A '+deviceCategory+' device is already registered. A device replacement request has been sent to Academy support for review.');
       }
       const token=newToken(),maxAge=60*60*24*30;await TrustedDevice.create({userId:user._id,authVersion:user.authVersion,tokenHash:hashToken(token),userAgentHash:hashToken(ua),deviceCategory,deviceLabel:mobile?'Mobile device':'Desktop / laptop',lastSeenAt:new Date(),registeredAt:new Date(),expiresAt:new Date(Date.now()+maxAge*1000)});jar.set(deviceCookie,token,{...cookieOptions,maxAge});
