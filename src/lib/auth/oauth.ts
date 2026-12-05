@@ -95,6 +95,7 @@ function decodePart(value: string) {
 }
 async function verifyIdentityToken(provider: OAuthProvider, token: string, expectedNonce: string): Promise<OAuthIdentity> {
   const config = providerConfig(provider);
+  if (token.length > 16384) throw new HttpError(401, 'The identity provider returned an oversized identity token.');
   const parts = token.split('.');
   if (parts.length !== 3) throw new HttpError(401, 'The identity provider returned an invalid identity token.');
   const header = decodePart(parts[0]);
@@ -249,8 +250,8 @@ export async function completeOAuthCallback(provider: OAuthProvider, code: strin
   const requestedNext = jar.get(cookieName('next'))?.value ?? '';
   const next = safeReturnPath(requestedNext);
   for (const part of ['state', 'nonce', 'verifier', 'next']) jar.set(cookieName(part), '', { ...cookieOptions, sameSite: provider === 'apple' ? 'none' : 'lax', maxAge: 0 });
-  if (!expectedState || !nonce || !verifier || !state || !safeEqual(expectedState, state)) throw new HttpError(401, 'The sign-in request expired or could not be verified. Please try again.');
-  if (code.length > 4096) throw new HttpError(400, 'The provider returned an invalid authorization code.');
+  if (!/^[A-Za-z0-9_-]{43}$/.test(expectedState) || !/^[A-Za-z0-9_-]{43}$/.test(nonce) || !/^[A-Za-z0-9_-]{43}$/.test(verifier) || !/^[A-Za-z0-9_-]{43}$/.test(state) || !safeEqual(expectedState, state)) throw new HttpError(401, 'The sign-in request expired or could not be verified. Please try again.');
+  if (code.length < 10 || code.length > 4096) throw new HttpError(400, 'The provider returned an invalid authorization code.');
   const identityToken = await exchangeCode(provider, code, verifier);
   const identity = await verifyIdentityToken(provider, identityToken, nonce);
   return finishSignIn(provider, identity, request.headers.get('user-agent') ?? '', next);
