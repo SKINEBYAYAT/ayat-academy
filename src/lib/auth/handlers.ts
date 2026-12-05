@@ -44,7 +44,7 @@ export async function login(data: unknown, request: Request) {
   const input = loginSchema.parse(data);
   await rateLimit(`login:${input.email}`, 8);
   const user = await User.findOne({ email: input.email }).select('+passwordHash');
-  const valid = await verifyPassword(input.password, user?.passwordHash ?? '$2b$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquziS.S7KIUgO2t0jWMUW');
+  const valid = await verifyPassword(input.password, user?.passwordHash ?? '$2b$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW');
   if (!user || !valid) throw new HttpError(401, 'Email or password is incorrect.');
 
   // Administrators always receive a fresh email challenge. Students receive one
