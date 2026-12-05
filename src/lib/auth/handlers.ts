@@ -2,7 +2,7 @@ import 'server-only';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { User, Session, TrustedDevice, VerificationCode } from '@/lib/db/models/auth';
-import { registerSchema, loginSchema, verifySchema, resetSchema } from './validation';
+import { registerSchema, loginSchema, verifySchema, resetSchema, forgotSchema, resendSchema } from './validation';
 import { hashPassword, verifyPassword, hashToken, newToken } from './crypto';
 import { rateLimit } from './rate-limit';
 import { sendChallenge, resendChallenge } from './challenges';
@@ -147,7 +147,7 @@ export async function verify(data: unknown, request: Request) {
 }
 
 export async function forgot(data: unknown) {
-  const input = z.object({ email: z.string().trim().email().max(254).transform(value => value.toLowerCase()) }).parse(data);
+  const input = forgotSchema.parse(data);
   await rateLimit(`forgot:${input.email}`, 5);
   const user = await User.findOne({ email: input.email });
   if (user) {
@@ -158,7 +158,7 @@ export async function forgot(data: unknown) {
 }
 
 export async function resend(data: unknown) {
-  const input = z.object({ challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/) }).parse(data);
+  const input = resendSchema.parse(data);
   const result = await resendChallenge(input.challenge);
   return NextResponse.json(result);
 }
