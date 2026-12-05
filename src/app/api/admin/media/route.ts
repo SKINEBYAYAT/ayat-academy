@@ -33,7 +33,7 @@ export async function POST(request: Request) {
     await rateLimit('media-upload:' + admin._id, 30);
 
     const sizeHeader = request.headers.get('content-length');
-    if (!sizeHeader || !/^\\d+$/.test(sizeHeader)) throw new HttpError(411, 'Upload size is required.');
+    if (!sizeHeader || !/^\d+$/.test(sizeHeader)) throw new HttpError(411, 'Upload size is required.');
     const size = Number(sizeHeader);
     if (size > 13 * 1024 * 1024) throw new HttpError(413, 'Upload is too large.');
 
