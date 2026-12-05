@@ -36,10 +36,10 @@ jobs:
       EMAIL_FROM: ci@example.test
       MEDIA_PROVIDER: local-dev
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -65,7 +65,7 @@ jobs:
           git remote set-url origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git push origin "HEAD:${GITHUB_REF_NAME}"
           git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
-      - run: npm ci
+      - run: npm ci --include=dev
       - run: npm audit --omit=dev --audit-level=high
       - run: npm audit --audit-level=high
       - run: npm run lint
