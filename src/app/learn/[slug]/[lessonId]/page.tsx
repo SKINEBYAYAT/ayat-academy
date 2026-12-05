@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { requirePageUser } from '@/lib/auth/session';
 import { getCourseProgress, getPublishedCourseTree, progressStats, requireCourseAccessBySlug } from '@/lib/learning/service';
-import { resolvePrivateAsset, resolveVideoAsset } from '@/lib/learning/assets';
+import { resolveVideoAsset } from '@/lib/learning/assets';
 import { HttpError } from '@/lib/http';
 import { MarkdownContent } from '@/components/learning/markdown-content';
 import { ProgressControls } from '@/components/learning/progress-controls';
@@ -84,8 +84,8 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
 
         {lesson.resources?.length ? <section className="student-resources"><span className="eyebrow">Resources</span><div>
           {lesson.resources.map((resource, index) => {
-            const href = resolvePrivateAsset(resource.privateAssetId);
-            return href ? <a className="resource-download icon-link" key={index} href={href} target="_blank" rel="noopener noreferrer">{resource.title || 'Resource'} <svg className="ui-icon" viewBox="0 0 16 16" aria-hidden="true" fill="none"><path d="M6 4h6v6M12 4 5 11" /></svg></a> : null;
+            const href = '/api/learning/courses/' + course._id + '/resources/' + lesson._id + '/' + index;
+            return resource.privateAssetId ? <a className="resource-download icon-link" key={index} href={href}>{resource.title || 'Resource'} <svg className="ui-icon" viewBox="0 0 16 16" aria-hidden="true" fill="none"><path d="M6 4h6v6M12 4 5 11" /></svg></a> : null;
           })}
         </div></section> : null}
 
