@@ -90,7 +90,7 @@ export function ExamAttemptsReview({ courseId, attempts }: { courseId: string; a
   return <section className="panel">
     <span className="eyebrow">Ayat review queue</span>
     <h2>Written and case-study submissions ({attempts.length})</h2>
-    <p>Review the student's reasoning against the rubric. Written answers are not auto-approved by the system.</p>
+    <p>Review the student&apos;s reasoning against the rubric. Written answers are not auto-approved by the system.</p>
     {attempts.length === 0 ? <p>No written assessments are waiting for review.</p> :
       attempts.map(attempt => <AttemptCard key={attempt._id} courseId={courseId} attempt={attempt} />)}
   </section>;
