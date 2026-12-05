@@ -18,7 +18,7 @@ export async function GET(
     await rateLimit('resource:' + user._id + ':' + courseId, 300);
     const course = await requireCourseAccess(user._id, courseId, user.role === 'admin');
 
-    if (!/^[a-f\\d]{24}$/i.test(lessonId)) throw new HttpError(404, 'Resource not found.');
+    if (!/^[a-f\d]{24}$/i.test(lessonId)) throw new HttpError(404, 'Resource not found.');
     const index = Number(resourceIndex);
     if (!Number.isSafeInteger(index) || index < 0 || index > 99) throw new HttpError(404, 'Resource not found.');
 
@@ -51,12 +51,12 @@ export async function GET(
     if (!upstream.ok || !upstream.body) throw new HttpError(502, 'Unable to retrieve this course resource.');
 
     const filename = (resource.title || 'course-resource')
-      .replace(/[\\r\\n"]/g, '_')
-      .replace(/[^\\p{L}\\p{N}._ -]/gu, '_')
+      .replace(/[\r\n"]/g, '_')
+      .replace(/[^\p{L}\p{N}._ -]/gu, '_')
       .slice(0, 120) || 'course-resource';
     const headers = new Headers({
       'Content-Type': upstream.headers.get('content-type') || 'application/octet-stream',
-      'Content-Disposition': `attachment; filename="${filename.replace(/["\\\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
+      'Content-Disposition': \`attachment; filename="\${filename.replace(/["\\]/g, '_')}"; filename*=UTF-8''\${encodeURIComponent(filename)}\`,
       'Cache-Control': 'private, no-store, max-age=0',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
