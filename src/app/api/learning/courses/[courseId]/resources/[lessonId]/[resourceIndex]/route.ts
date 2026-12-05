@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import { requireUser } from '@/lib/auth/session';
 import { CourseProgress, Lesson } from '@/lib/db/models/courses';
 import { requireCourseAccess, getPublishedCourseTree, isLessonAccessible } from '@/lib/learning/service';
-import { blobUrlFromRef, resolvePrivateAsset } from '@/lib/media/storage';
+import { blobUrlFromRef } from '@/lib/media/storage';
+import { resolvePrivateAsset } from '@/lib/learning/assets';
 import { rateLimit } from '@/lib/auth/rate-limit';
 import { errorResponse, HttpError } from '@/lib/http';
 
