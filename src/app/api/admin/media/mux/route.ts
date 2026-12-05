@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireUser } from '@/lib/auth/session';
 import { errorResponse, HttpError, sameOrigin } from '@/lib/http';
 import { auditAdminAction } from '@/lib/audit/admin';
+import { rateLimit } from '@/lib/auth/rate-limit';
 import { createMuxDirectUpload, getMuxAsset, getMuxDirectUpload, muxAssetRef } from '@/lib/media/mux';
 
 export const runtime = 'nodejs';
@@ -11,6 +12,7 @@ export async function POST(request: Request) {
   try {
     sameOrigin(request);
     const admin = await requireUser(true);
+    await rateLimit('mux-upload:' + admin._id, 20);
 
     if (process.env.MEDIA_PROVIDER?.trim() !== 'mux') {
       throw new HttpError(503, 'Mux video uploads are not enabled.');
@@ -32,9 +34,10 @@ export async function POST(request: Request) {
 
 export async function GET(request: Request) {
   try {
-    await requireUser(true);
+    const admin = await requireUser(true);
+    await rateLimit('mux-status:' + admin._id, 120);
     const uploadId = new URL(request.url).searchParams.get('uploadId');
-    if (!uploadId) throw new HttpError(400, 'Upload ID is required.');
+    if (!uploadId || !/^[A-Za-z0-9_-]{1,100}$/.test(uploadId)) throw new HttpError(400, 'Upload ID is required.');
 
     const upload = await getMuxDirectUpload(uploadId);
     if (upload.status === 'errored' || upload.status === 'cancelled' || upload.status === 'timed_out') {
