@@ -58,7 +58,7 @@ export function launchReadiness(env: EnvLike): ReadinessItem[] {
       key: 'cron',
       label: 'Scheduled course launches',
       ready: Boolean(env.CRON_SECRET && env.CRON_SECRET.length >= 32),
-      detail: env.CRON_SECRET && env.CRON_SECRET.length >= 32 ? 'The scheduled launch endpoint has an authentication secret.' : 'Set CRON_SECRET to a random secret of at least 32 characters and configure the Vercel cron job.',
+      detail: env.CRON_SECRET && env.CRON_SECRET.length >= 32 ? 'The scheduled launch endpoint has an authentication secret.' : 'Set CRON_SECRET to a random secret of at least 32 characters. Hobby deployments process scheduled launches once daily at 00:00 UTC.',
     },
     {
       key: 'payments',
