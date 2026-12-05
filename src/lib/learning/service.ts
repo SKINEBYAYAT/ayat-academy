@@ -75,6 +75,18 @@ export function progressStats(
   return { lessonCount: lessonIds.length, completedCount, percentage };
 }
 
+export function isLessonAccessible(
+  lessons: Array<{ _id: unknown; required?: boolean }>,
+  completedLessonIds: Array<unknown>,
+  targetLessonId: string,
+) {
+  const targetIndex = lessons.findIndex(lesson => String(lesson._id) === targetLessonId);
+  if (targetIndex < 0) return false;
+  const completed = new Set(completedLessonIds.map(String));
+  const firstIncompleteRequired = lessons.findIndex(lesson => lesson.required !== false && !completed.has(String(lesson._id)));
+  return firstIncompleteRequired < 0 || targetIndex <= firstIncompleteRequired;
+}
+
 export async function listStudentCourses(userId: mongoose.Types.ObjectId) {
   const enrollments = await Enrollment.find({
     userId,
