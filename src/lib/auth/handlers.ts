@@ -5,11 +5,13 @@ import { User, Session, TrustedDevice, VerificationCode } from '@/lib/db/models/
 import { registerSchema, loginSchema, verifySchema, resetSchema } from './validation';
 import { hashPassword, verifyPassword, hashToken, newToken } from './crypto';
 import { rateLimit } from './rate-limit';
+import { sendChallenge, resendChallenge } from './challenges';
+c=c.replace("import { SupportTicket } from '@/lib/db/models/support';","import { SupportTicket } from '@/lib/db/models/support';");
 import { createSession, cookieOptions, deviceCookie, sessionCookie } from './session';
 import { HttpError } from '@/lib/http';
 import { SupportTicket } from '@/lib/db/models/support';
 
-export async function register(data: unknown, request: Request) {
+export async function register(data: unknown, _request: Request) {
   const input = registerSchema.parse(data);
   await rateLimit(`register:${input.email}`, 3);
   const existing = await User.findOne({ email: input.email });
@@ -25,7 +27,6 @@ export async function register(data: unknown, request: Request) {
       email: input.email,
       passwordHash: await hashPassword(input.password),
       role: 'student',
-      emailVerifiedAt: new Date(),
     });
   } catch (error) {
     if ((error as { code?: number }).code === 11000) {
@@ -34,48 +35,64 @@ export async function register(data: unknown, request: Request) {
     throw error;
   }
 
-  await createSession(user);
-  const ua=request.headers.get('user-agent')??'';const mobile=/Android|iPhone|iPad|iPod|Mobile/i.test(ua);const deviceCategory=mobile?'mobile':'desktop';const token=newToken(),maxAge=60*60*24*3650;
-  await TrustedDevice.create({userId:user._id,authVersion:user.authVersion,tokenHash:hashToken(token),userAgentHash:hashToken(ua),deviceCategory,deviceLabel:mobile?'Mobile device':'Desktop / laptop',lastSeenAt:new Date(),registeredAt:new Date(),expiresAt:new Date(Date.now()+maxAge*1000)});
-  (await cookies()).set(deviceCookie,token,{...cookieOptions,maxAge});
-  return NextResponse.json({ redirect: '/dashboard' });
+  // New accounts remain unable to sign in until the email address is verified.
+  const challenge = await sendChallenge(user, 'login');
+  return NextResponse.json({ challenge });
 }
 
 export async function login(data: unknown, request: Request) {
   const input = loginSchema.parse(data);
   await rateLimit(`login:${input.email}`, 8);
   const user = await User.findOne({ email: input.email }).select('+passwordHash');
-  const valid = await verifyPassword(input.password, user?.passwordHash ?? '$2b$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW');
+  const valid = await verifyPassword(input.password, user?.passwordHash ?? '$2b$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquziS.S7KIUgO2t0jWMUW');
   if (!user || !valid) throw new HttpError(401, 'Email or password is incorrect.');
 
-  if(user.role!=='admin'){
-    const jar=await cookies();const existingToken=jar.get(deviceCookie)?.value;const ua=request.headers.get('user-agent')??'';const mobile=/Android|iPhone|iPad|iPod|Mobile/i.test(ua);const deviceCategory=mobile?'mobile':'desktop';
-    const existing=existingToken?await TrustedDevice.findOne({tokenHash:hashToken(existingToken),userId:user._id,authVersion:user.authVersion,deviceCategory,expiresAt:{$gt:new Date()}}):null;
-    if(!existing){
-      const active=await TrustedDevice.countDocuments({userId:user._id,deviceCategory,expiresAt:{$gt:new Date()}});
-      if(active>=1){
-        const subject='Device replacement request';
-        const pending=await SupportTicket.findOne({userId:user._id,category:'device',subject,status:{$ne:'resolved'}});
-        if(!pending){await SupportTicket.create({userId:user._id,category:'device',deviceCategory,subject,message:'Password-verified login from a new '+deviceCategory+' browser/device was blocked. Please verify ownership and approve replacement of the registered '+deviceCategory+' device.',priority:'normal'});}
-        throw new HttpError(409,'A '+deviceCategory+' device is already registered. A device replacement request has been sent to Academy support for review.');
-      }
-      const token=newToken(),maxAge=60*60*24*3650;await TrustedDevice.create({userId:user._id,authVersion:user.authVersion,tokenHash:hashToken(token),userAgentHash:hashToken(ua),deviceCategory,deviceLabel:mobile?'Mobile device':'Desktop / laptop',lastSeenAt:new Date(),registeredAt:new Date(),expiresAt:new Date(Date.now()+maxAge*1000)});jar.set(deviceCookie,token,{...cookieOptions,maxAge});
-    }
+  // Administrators always receive a fresh email challenge. Students receive one
+  // whenever this browser does not present a valid registered-device credential.
+  if (user.role === 'admin') {
+    const challenge = await sendChallenge(user, 'login');
+    return NextResponse.json({ challenge });
   }
-  await createSession(user);
-  return NextResponse.json({ redirect: user.role === 'admin' ? '/admin' : '/dashboard' });
+
+  const jar = await cookies();
+  const existingToken = jar.get(deviceCookie)?.value;
+  const ua = request.headers.get('user-agent') ?? '';
+  const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+  const deviceCategory = mobile ? 'mobile' : 'desktop';
+  const existing = existingToken ? await TrustedDevice.findOne({
+    tokenHash: hashToken(existingToken), userId: user._id, authVersion: user.authVersion,
+    deviceCategory, expiresAt: { $gt: new Date() },
+  }) : null;
+
+  if (existing && user.emailVerifiedAt) {
+    await createSession(user);
+    return NextResponse.json({ redirect: '/dashboard' });
+  }
+
+  const challenge = await sendChallenge(user, 'login');
+  return NextResponse.json({ challenge });
 }
 
 export async function verify(data: unknown, request: Request) {
   const input = verifySchema.parse(data);
   await rateLimit(`verify:${input.challenge}`, 5);
-  const challenge = await VerificationCode.findOneAndUpdate({ tokenHash: hashToken(input.challenge), purpose: 'login', expiresAt: { $gt: new Date() }, attempts: { $lt: 5 } }, { $inc: { attempts: 1 } }, { returnDocument: 'after' }).select('+codeHash');
-  if (!challenge || challenge.codeHash !== hashToken(`${input.challenge}:${input.code}`)) throw new HttpError(400, 'Invalid or expired code.');
-  // Atomic deletion makes concurrent reuse impossible.
+  const challenge = await VerificationCode.findOneAndUpdate({
+    tokenHash: hashToken(input.challenge), purpose: 'login',
+    expiresAt: { $gt: new Date() }, attempts: { $lt: 5 },
+  }, { $inc: { attempts: 1 } }, { returnDocument: 'after' }).select('+codeHash');
+  if (!challenge || challenge.codeHash !== hashToken(`${input.challenge}:${input.code}`)) {
+    throw new HttpError(400, 'Invalid or expired code.');
+  }
   const consumed = await VerificationCode.deleteOne({ _id: challenge._id, codeHash: challenge.codeHash });
   if (consumed.deletedCount !== 1) throw new HttpError(400, 'This code has already been used.');
-  const user = await User.findOneAndUpdate({ _id: challenge.userId, authVersion: challenge.authVersion }, { $set: { emailVerifiedAt: new Date() } }, { returnDocument: 'after' });
+
+  const user = await User.findOneAndUpdate(
+    { _id: challenge.userId, authVersion: challenge.authVersion },
+    { $set: { emailVerifiedAt: new Date() } },
+    { returnDocument: 'after' },
+  );
   if (!user) throw new HttpError(400, 'Please sign in again.');
+
   if (user.role !== 'admin') {
     const jar = await cookies();
     const existingToken = jar.get(deviceCookie)?.value;
@@ -86,51 +103,69 @@ export async function verify(data: unknown, request: Request) {
       tokenHash: hashToken(existingToken), userId: user._id, authVersion: user.authVersion,
       deviceCategory, expiresAt: { $gt: new Date() },
     }) : null;
+
     if (!existing) {
+      const now = new Date();
+      await TrustedDevice.deleteMany({ userId: user._id, deviceCategory, expiresAt: { $lte: now } });
       const active = await TrustedDevice.countDocuments({
-        userId: user._id, deviceCategory, expiresAt: { $gt: new Date() },
+        userId: user._id, deviceCategory, expiresAt: { $gt: now },
       });
       if (active >= 1) {
         const subject = 'Device replacement request';
-        const pending = await SupportTicket.findOne({ userId: user._id, category: 'device', subject, status: { $ne: 'resolved' } });
+        const pending = await SupportTicket.findOne({
+          userId: user._id, category: 'device', subject, status: { $ne: 'resolved' },
+        });
         if (!pending) await SupportTicket.create({
           userId: user._id, category: 'device', deviceCategory, subject,
-          message: 'Password-verified login from a new ' + deviceCategory + ' browser/device was blocked. Please verify ownership and approve replacement of the registered ' + deviceCategory + ' device.',
+          message: 'Email-verified login from a new ' + deviceCategory + ' browser/device was blocked. Please verify ownership and approve replacement of the registered ' + deviceCategory + ' device.',
           priority: 'normal',
         });
         throw new HttpError(409, 'A ' + deviceCategory + ' device is already registered. A device replacement request has been sent to Academy support for review.');
       }
+
       const token = newToken();
       const maxAge = 60 * 60 * 24 * 3650;
-      await TrustedDevice.create({
-        userId: user._id, authVersion: user.authVersion, tokenHash: hashToken(token),
-        userAgentHash: hashToken(ua), deviceCategory,
-        deviceLabel: mobile ? 'Mobile device' : 'Desktop / laptop',
-        lastSeenAt: new Date(), registeredAt: new Date(),
-        expiresAt: new Date(Date.now() + maxAge * 1000),
-      });
+      try {
+        await TrustedDevice.create({
+          userId: user._id, authVersion: user.authVersion, tokenHash: hashToken(token),
+          userAgentHash: hashToken(ua), deviceCategory,
+          deviceLabel: mobile ? 'Mobile device' : 'Desktop / laptop',
+          lastSeenAt: now, registeredAt: now,
+          expiresAt: new Date(now.getTime() + maxAge * 1000),
+        });
+      } catch (error) {
+        if ((error as { code?: number }).code === 11000) {
+          throw new HttpError(409, 'A device of this type was registered at the same time. Please sign in again.');
+        }
+        throw error;
+      }
       jar.set(deviceCookie, token, { ...cookieOptions, maxAge });
     }
   }
+
   await createSession(user);
   return NextResponse.json({ redirect: user.role === 'admin' ? '/admin' : '/dashboard' });
 }
-export async function forgot(_data: unknown) {
-  return NextResponse.json(
-    { message: 'Email password recovery is temporarily unavailable. Please contact Ayat Academy if you need your password reset.' },
-    { status: 503 },
-  );
+
+export async function forgot(data: unknown) {
+  const input = z.object({ email: z.string().trim().email().max(254).transform(value => value.toLowerCase()) }).parse(data);
+  await rateLimit(`forgot:${input.email}`, 5);
+  const user = await User.findOne({ email: input.email });
+  if (user) {
+    const challenge = await sendChallenge(user, 'reset');
+    return NextResponse.json({ redirect: '/reset-password#token=' + encodeURIComponent(challenge) });
+  }
+  return NextResponse.json({ message: 'If an account exists for that address, a password reset link has been sent.' });
 }
 
-export async function resend(_data: unknown) {
-  return NextResponse.json(
-    { error: 'Email verification is currently disabled. Sign in with your email and password.' },
-    { status: 410 },
-  );
+export async function resend(data: unknown) {
+  const input = z.object({ challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/) }).parse(data);
+  const result = await resendChallenge(input.challenge);
+  return NextResponse.json(result);
 }
-
 export async function reset(data: unknown) {
   const input = resetSchema.parse(data);
+  await rateLimit(`reset:${hashToken(input.token)}`, 5);
   const passwordHash = await hashPassword(input.password);
   const challenge = await VerificationCode.findOneAndDelete({ tokenHash: hashToken(input.token), codeHash: hashToken(`${input.token}:${input.token}`), purpose: 'reset', expiresAt: { $gt: new Date() } });
   if (!challenge) throw new HttpError(400, 'Invalid or expired reset link.');
