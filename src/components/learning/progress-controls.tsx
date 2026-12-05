@@ -15,6 +15,7 @@ export function ProgressControls({
   const router = useRouter();
   const [done, setDone] = useState(completed);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
 
   async function patch(body: object) {
     const response = await fetch('/api/learning/courses/' + courseId + '/progress', {
@@ -34,6 +35,7 @@ export function ProgressControls({
   async function markComplete() {
     if (done || busy) return;
     setBusy(true);
+    setError('');
     try {
       const result = await patch({ currentLessonId: lessonId, completedLessonId: lessonId });
       setDone(true);
@@ -42,12 +44,15 @@ export function ProgressControls({
         return;
       }
       router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save lesson progress.');
     } finally {
       setBusy(false);
     }
   }
 
   return <div className="lesson-progress-controls">
+    {error && <p className="notice error" role="alert">{error}</p>}
     <button className={done ? 'button secondary lesson-complete done' : 'button lesson-complete'} disabled={busy || done} onClick={markComplete}>
       {done ? '✓ Completed' : busy ? 'Saving…' : 'Mark complete'}
     </button>
