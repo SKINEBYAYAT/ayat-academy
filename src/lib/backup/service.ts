@@ -1,4 +1,3 @@
-import 'server-only';
 import mongoose from 'mongoose';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { put } from '@vercel/blob';
