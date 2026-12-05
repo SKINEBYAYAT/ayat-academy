@@ -14,6 +14,15 @@ export type OAuthProvider = 'google' | 'apple';
 type OAuthIdentity = { sub: string; email: string; name?: string };
 const COOKIE_PREFIX = process.env.NODE_ENV === 'production' ? '__Host-ayat-oauth-' : 'ayat-oauth-';
 const cookieName = (part: string) => COOKIE_PREFIX + part;
+function safeReturnPath(value: string) {
+  if (!value.startsWith('/') || value.startsWith('//') || value.includes('\\\\')) return '';
+  try {
+    const base = getAppUrl();
+    const target = new URL(value, base);
+    if (target.origin !== base || target.pathname === '/admin' || target.pathname.startsWith('/admin/') || target.pathname.startsWith('/api/')) return '';
+    return target.pathname + target.search + target.hash;
+  } catch { return ''; }
+}
 const GOOGLE_ISSUER = 'https://accounts.google.com';
 const APPLE_ISSUER = 'https://appleid.apple.com';
 
@@ -70,7 +79,7 @@ export async function createOAuthAuthorization(provider: OAuthProvider, next = '
   jar.set(cookieName('state'), state, options);
   jar.set(cookieName('nonce'), nonce, options);
   jar.set(cookieName('verifier'), verifier, options);
-  const safeNext = next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/admin') && !next.startsWith('/api/') ? next : '';
+  const safeNext = safeReturnPath(next);
   jar.set(cookieName('next'), safeNext, options);
   return config.authorize + '?' + params.toString();
 }
@@ -238,7 +247,7 @@ export async function completeOAuthCallback(provider: OAuthProvider, code: strin
   const nonce = jar.get(cookieName('nonce'))?.value ?? '';
   const verifier = jar.get(cookieName('verifier'))?.value ?? '';
   const requestedNext = jar.get(cookieName('next'))?.value ?? '';
-  const next = requestedNext.startsWith('/') && !requestedNext.startsWith('//') && !requestedNext.startsWith('/admin') && !requestedNext.startsWith('/api/') ? requestedNext : '';
+  const next = safeReturnPath(requestedNext);
   for (const part of ['state', 'nonce', 'verifier', 'next']) jar.set(cookieName(part), '', { ...cookieOptions, sameSite: provider === 'apple' ? 'none' : 'lax', maxAge: 0 });
   if (!expectedState || !nonce || !verifier || !state || !safeEqual(expectedState, state)) throw new HttpError(401, 'The sign-in request expired or could not be verified. Please try again.');
   if (code.length > 4096) throw new HttpError(400, 'The provider returned an invalid authorization code.');
