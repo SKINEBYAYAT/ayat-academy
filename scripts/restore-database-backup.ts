@@ -43,7 +43,7 @@ async function main() {
     }
   
     // Never restore authentication sessions, device trust, or one-time challenges.
-    for (const name of ['sessions', 'verificationcodes', 'ratelimits', 'trusteddevices', 'examsubmissionlocks']) {
+    for (const name of ['sessions', 'verificationcodes', 'ratelimits', 'trusteddevices', 'examsubmissionlocks', 'financemutationlocks']) {
       try { await db.collection(name).deleteMany({}); } catch { /* Collection may not exist yet. */ }
     }
   
