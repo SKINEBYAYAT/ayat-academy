@@ -120,12 +120,12 @@ test('Phase 1 production HTTP and MongoDB security integration', { timeout: 3000
     const other = await User.create({ fullName: 'Other Student', email: 'other@example.com', passwordHash: await hashPassword(account.password), role: 'student' });
     const result = await fetch(base + '/api/profile', { method: 'PATCH', headers: { origin, 'content-type': 'application/json', cookie: studentAuthCookie }, body: JSON.stringify({ fullName: 'Updated Student', role: 'admin', userId: String(other._id), email: 'changed@example.com' }) });
     assert.equal(result.status, 403);
-    const profile = await fetch(base + '/api/profile', { headers: { cookie: studentCookie } }); const data = await profile.json();
+    const profile = await fetch(base + '/api/profile', { headers: { cookie: studentAuthCookie } }); const data = await profile.json();
     assert.equal(data.fullName, 'Test Student'); assert.equal(data.role, 'student'); assert.equal(data.email, account.email);
     assert.equal((await User.findById(other._id))?.fullName, 'Other Student');
-    assert.equal((await fetch(base + '/api/admin/overview', { headers: { cookie: studentCookie } })).status, 403);
-    await assertPageRedirect(await fetch(base + '/admin', { headers: { cookie: studentCookie }, redirect: 'manual' }), '/dashboard');
-    assert.equal((await fetch(base + '/dashboard', { headers: { cookie: studentCookie } })).status, 200);
+    assert.equal((await fetch(base + '/api/admin/overview', { headers: { cookie: studentAuthCookie } })).status, 403);
+    await assertPageRedirect(await fetch(base + '/admin', { headers: { cookie: studentAuthCookie }, redirect: 'manual' }), '/dashboard');
+    assert.equal((await fetch(base + '/dashboard', { headers: { cookie: studentAuthCookie } })).status, 200);
   });
   await t.test('students can trust devices; new devices require a code; logout revokes session', async () => {
     const trusted = await post('login', account, deviceCookie); assert.equal(trusted.status, 200); assert.equal((await trusted.json()).redirect, '/dashboard');
@@ -153,7 +153,7 @@ test('Phase 1 production HTTP and MongoDB security integration', { timeout: 3000
 
     const studentCreate = await fetch(base + '/api/admin/courses', {
       method: 'POST',
-      headers: { origin, 'content-type': 'application/json', cookie: studentCookie },
+      headers: { origin, 'content-type': 'application/json', cookie: studentAuthCookie },
       body: JSON.stringify({ title: 'Blocked Course', slug: 'blocked-course', priceMinor: 10000, currency: 'USD' }),
     });
     assert.equal(studentCreate.status, 403);
@@ -321,7 +321,7 @@ test('Phase 1 production HTTP and MongoDB security integration', { timeout: 3000
 
     const denied = await fetch(base + '/api/learning/courses/' + course._id + '/progress', {
       method: 'PATCH',
-      headers: { origin, 'content-type': 'application/json', cookie: studentCookie },
+      headers: { origin, 'content-type': 'application/json', cookie: studentAuthCookie },
       body: JSON.stringify({ currentLessonId: String(requiredLesson._id) }),
     });
     assert.equal(denied.status, 403);
@@ -333,28 +333,28 @@ test('Phase 1 production HTTP and MongoDB security integration', { timeout: 3000
     });
     assert.equal(grant.status, 200);
 
-    const dashboard = await fetch(base + '/dashboard', { headers: { cookie: studentCookie } });
+    const dashboard = await fetch(base + '/dashboard', { headers: { cookie: studentAuthCookie } });
     assert.equal(dashboard.status, 200);
     const dashboardHtml = await dashboard.text();
     assert.ok(dashboardHtml.includes('Student Learning Course'));
 
     const startProgress = await fetch(base + '/api/learning/courses/' + course._id + '/progress', {
       method: 'PATCH',
-      headers: { origin, 'content-type': 'application/json', cookie: studentCookie },
+      headers: { origin, 'content-type': 'application/json', cookie: studentAuthCookie },
       body: JSON.stringify({ currentLessonId: String(requiredLesson._id), videoPositionSeconds: 42 }),
     });
     assert.equal(startProgress.status, 200);
 
     const hiddenDraft = await fetch(base + '/api/learning/courses/' + course._id + '/progress', {
       method: 'PATCH',
-      headers: { origin, 'content-type': 'application/json', cookie: studentCookie },
+      headers: { origin, 'content-type': 'application/json', cookie: studentAuthCookie },
       body: JSON.stringify({ currentLessonId: String(draftLesson._id) }),
     });
     assert.equal(hiddenDraft.status, 404);
 
     const completeRequired = await fetch(base + '/api/learning/courses/' + course._id + '/progress', {
       method: 'PATCH',
-      headers: { origin, 'content-type': 'application/json', cookie: studentCookie },
+      headers: { origin, 'content-type': 'application/json', cookie: studentAuthCookie },
       body: JSON.stringify({ currentLessonId: String(requiredLesson._id), completedLessonId: String(requiredLesson._id) }),
     });
     assert.equal(completeRequired.status, 200);
@@ -368,7 +368,7 @@ test('Phase 1 production HTTP and MongoDB security integration', { timeout: 3000
     assert.ok(stored?.completedLessonIds.map(String).includes(String(requiredLesson._id)));
     assert.equal(stored?.completedLessonIds.map(String).includes(String(optionalLesson._id)), false);
 
-    const lessonPage = await fetch(base + '/learn/student-learning-course/' + requiredLesson._id, { headers: { cookie: studentCookie } });
+    const lessonPage = await fetch(base + '/learn/student-learning-course/' + requiredLesson._id, { headers: { cookie: studentAuthCookie } });
     assert.equal(lessonPage.status, 200);
     const lessonHtml = await lessonPage.text();
     assert.ok(lessonHtml.includes('Required Lesson'));
@@ -384,7 +384,7 @@ test('Phase 1 production HTTP and MongoDB security integration', { timeout: 3000
 
     const deniedAfterRevoke = await fetch(base + '/api/learning/courses/' + course._id + '/progress', {
       method: 'PATCH',
-      headers: { origin, 'content-type': 'application/json', cookie: studentCookie },
+      headers: { origin, 'content-type': 'application/json', cookie: studentAuthCookie },
       body: JSON.stringify({ currentLessonId: String(requiredLesson._id) }),
     });
     assert.equal(deniedAfterRevoke.status, 403);
@@ -413,7 +413,7 @@ test('Phase 1 production HTTP and MongoDB security integration', { timeout: 3000
     assert.equal((await post('reset', { ...input, token })).status, 200);
     assert.equal((await post('reset', { ...input, token })).status, 400);
     assert.equal(await Session.countDocuments({ userId: user._id }), 0); assert.equal(await TrustedDevice.countDocuments({ userId: user._id }), 0);
-    assert.equal((await fetch(base + '/api/profile', { headers: { cookie: studentCookie } })).status, 401);
+    assert.equal((await fetch(base + '/api/profile', { headers: { cookie: studentAuthCookie } })).status, 401);
     assert.equal((await post('login', account)).status, 401);
     const login = await post('login', { email: account.email, password: input.password }, deviceCookie); assert.ok((await login.json()).challenge);
   });
