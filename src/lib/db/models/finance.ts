@@ -13,3 +13,15 @@ const financeEntrySchema = new Schema({
 financeEntrySchema.index({ currency: 1, createdAt: -1 });
 export const FinanceEntry = (models.FinanceEntry as Model<InferSchemaType<typeof financeEntrySchema>>)
   || model('FinanceEntry', financeEntrySchema);
+
+
+const financeMutationLockSchema = new Schema({
+  currency: { type: String, required: true },
+  bucket: { type: String, enum: ['marwan', 'growth_fund', 'ayat'], required: true },
+  expiresAt: { type: Date, required: true },
+}, { timestamps: true });
+financeMutationLockSchema.index({ currency: 1, bucket: 1 }, { unique: true });
+financeMutationLockSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
+export const FinanceMutationLock = (models.FinanceMutationLock as Model<InferSchemaType<typeof financeMutationLockSchema>>)
+  || model('FinanceMutationLock', financeMutationLockSchema);
