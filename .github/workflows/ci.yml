@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - roadmap-phase-2-growth
+  pull_request:
+    branches:
+      - main
+      - roadmap-phase-2-growth
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NODE_ENV: production
+      APP_URL: https://academy.example.test
+      AUTH_SECRET: ci-only-secret-that-is-long-enough-for-auth-validation
+      MONGODB_URI: mongodb://127.0.0.1:27017/ayat_academy_ci
+      EMAIL_PROVIDER: smtp
+      SMTP_HOST: 127.0.0.1
+      SMTP_PORT: "587"
+      SMTP_USER: ci
+      SMTP_PASSWORD: ci-only
+      EMAIL_FROM: ci@example.test
+      MEDIA_PROVIDER: local-dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:integration
+      - run: npm run build
