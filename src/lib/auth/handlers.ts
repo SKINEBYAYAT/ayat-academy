@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { Types } from 'mongoose';
 import { NextResponse } from 'next/server';
 import { User, Session, TrustedDevice, VerificationCode } from '@/lib/db/models/auth';
-import { registerSchema, loginSchema, verifySchema, resetSchema, forgotSchema, resendSchema } from './validation';
+import { registerSchema, loginSchema, verifySchema, resetSchema, forgotSchema, challengeSchema } from './validation';
 import { hashPassword, verifyPassword, hashToken, newToken } from './crypto';
 import { rateLimit } from './rate-limit';
 import { sendChallenge, resendChallenge } from './challenges';
@@ -171,7 +171,7 @@ export async function forgot(data: unknown) {
 }
 
 export async function resend(data: unknown) {
-  const input = resendSchema.parse(data);
+  const input = challengeSchema.parse(data);
   const result = await resendChallenge(input.challenge);
   return NextResponse.json(result);
 }
