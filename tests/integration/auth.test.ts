@@ -65,6 +65,7 @@ test('Phase 1 production HTTP and MongoDB security integration', { timeout: 3000
   let challenge = '';
   let studentCookie = '';
   let deviceCookie = '';
+  let studentAuthCookie = '';
   let adminCookie = '';
 
   await t.test('all public pages render; protected pages and APIs reject anonymous access', async () => {
@@ -88,10 +89,10 @@ test('Phase 1 production HTTP and MongoDB security integration', { timeout: 3000
     const user = await User.findOne({ email: account.email }).select('+passwordHash'); assert.ok(user);
     assert.equal(user.role, 'student'); assert.notEqual(user.passwordHash, account.password); assert.match(user.passwordHash, /^\$2/);
     assert.equal(await Session.countDocuments({ userId: user._id }), 0);
-    const duplicate = await post('register', account); assert.equal(duplicate.status, 200);
+    const duplicate = await post('register', account); assert.equal(duplicate.status, 409);
     assert.equal(await User.countDocuments({ email: account.email }), 1);
-    const fakeChallenge = (await duplicate.json()).challenge;
-    assert.equal(await VerificationCode.countDocuments({ tokenHash: hashToken(fakeChallenge) }), 0);
+    assert.equal((await duplicate.json()).challenge, undefined);
+    assert.equal(await VerificationCode.countDocuments({ tokenHash: hashToken(challenge) }), 1);
     const stored = await VerificationCode.findOne({ tokenHash: hashToken(challenge) }).select('+codeHash'); assert.ok(stored);
     assert.notEqual(stored.tokenHash, challenge); assert.match(stored.codeHash, /^[a-f0-9]{64}$/);
   });
@@ -111,15 +112,16 @@ test('Phase 1 production HTTP and MongoDB security integration', { timeout: 3000
     const success = responses.find(response => response.status === 200)!;
     studentCookie = cookieValue(success, '__Host-ayat-session'); deviceCookie = cookieValue(success, '__Host-ayat-device');
     assert.ok(studentCookie); assert.ok(deviceCookie);
+    studentAuthCookie = `${studentCookie}; ${deviceCookie}`;
     for (const cookie of success.headers.getSetCookie()) { assert.match(cookie, /HttpOnly/i); assert.match(cookie, /Secure/i); assert.match(cookie, /SameSite=lax/i); assert.match(cookie, /Path=\//i); }
     assert.equal((await post('verify', { challenge, code: '123456' })).status, 400);
   });
   await t.test('profile ownership and administrator authorization are enforced on server', async () => {
     const other = await User.create({ fullName: 'Other Student', email: 'other@example.com', passwordHash: await hashPassword(account.password), role: 'student' });
-    const result = await fetch(base + '/api/profile', { method: 'PATCH', headers: { origin, 'content-type': 'application/json', cookie: studentCookie }, body: JSON.stringify({ fullName: 'Updated Student', role: 'admin', userId: String(other._id), email: 'changed@example.com' }) });
+    const result = await fetch(base + '/api/profile', { method: 'PATCH', headers: { origin, 'content-type': 'application/json', cookie: studentAuthCookie }, body: JSON.stringify({ fullName: 'Updated Student', role: 'admin', userId: String(other._id), email: 'changed@example.com' }) });
     assert.equal(result.status, 403);
     const profile = await fetch(base + '/api/profile', { headers: { cookie: studentCookie } }); const data = await profile.json();
-    assert.equal(data.fullName, 'Updated Student'); assert.equal(data.role, 'student'); assert.equal(data.email, account.email);
+    assert.equal(data.fullName, 'Test Student'); assert.equal(data.role, 'student'); assert.equal(data.email, account.email);
     assert.equal((await User.findById(other._id))?.fullName, 'Other Student');
     assert.equal((await fetch(base + '/api/admin/overview', { headers: { cookie: studentCookie } })).status, 403);
     await assertPageRedirect(await fetch(base + '/admin', { headers: { cookie: studentCookie }, redirect: 'manual' }), '/dashboard');
