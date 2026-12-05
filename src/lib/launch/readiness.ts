@@ -57,8 +57,8 @@ export function launchReadiness(env: EnvLike): ReadinessItem[] {
     {
       key: 'payments',
       label: 'Live payment provider',
-      ready: true,
-      detail: 'Direct USDT wallet payments are enabled on BNB Smart Chain with server-side blockchain verification.',
+      ready: false,
+      detail: 'Payment setup and a real end-to-end transaction test must be completed manually by the academy owner before launch.',
     },
   ];
 }
