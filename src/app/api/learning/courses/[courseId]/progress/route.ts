@@ -3,7 +3,7 @@ import { z } from 'zod';
 import mongoose from 'mongoose';
 import { requireUser } from '@/lib/auth/session';
 import { CourseProgress } from '@/lib/db/models/courses';
-import { getPublishedCourseTree, progressStats, requireCourseAccess } from '@/lib/learning/service';
+import { getPublishedCourseTree, isLessonAccessible, progressStats, requireCourseAccess } from '@/lib/learning/service';
 import { errorResponse, HttpError, readJson, sameOrigin } from '@/lib/http';
 import { ensureCertificateForCompletion } from '@/lib/certificates/service';
 import { rateLimit } from '@/lib/auth/rate-limit';
@@ -52,10 +52,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ cours
       }
     }
     const repairedCompleted = new Set(validCompletedIds.map(String));
-    const firstIncompleteRequired = tree.lessons.findIndex(item =>
-      item.required !== false && !repairedCompleted.has(String(item._id)),
-    );
-    if (firstIncompleteRequired >= 0 && lessonIndex > firstIncompleteRequired) {
+    if (!isLessonAccessible(tree.lessons, [...repairedCompleted], lessonId)) {
       throw new HttpError(403, 'Complete the earlier required lessons before continuing.');
     }
 
