@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { connectDB } from '@/lib/db/connect';
 import { Course, Enrollment, Lesson } from '@/lib/db/models/courses';
 import { currentUser } from '@/lib/auth/session';
 import { CheckoutButton } from '@/components/commerce/checkout-button';
@@ -11,6 +12,7 @@ export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
+  await connectDB();
   const course = await Course.findOne({ slug, published: true }).lean();
   if (!course) return { title: 'Course not found', robots: { index: false, follow: false } };
 
