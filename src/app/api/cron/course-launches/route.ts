@@ -5,6 +5,7 @@ import { Course } from '@/lib/db/models/courses';
 import { CourseWaitlist } from '@/lib/db/models/growth';
 import { sendEmail } from '@/lib/email/service';
 import { getAppUrl } from '@/lib/config';
+import { createEncryptedDatabaseBackup } from '@/lib/backup/service';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -24,6 +25,14 @@ export async function GET(request: Request) {
   try {
     await connectDB();
     const now = new Date();
+    let backup: Awaited<ReturnType<typeof createEncryptedDatabaseBackup>> | null = null;
+    let backupFailed = false;
+    try {
+      backup = await createEncryptedDatabaseBackup();
+    } catch (error) {
+      backupFailed = true;
+      console.error('Daily encrypted backup failed.', error instanceof Error ? error.name : 'UnknownError');
+    }
 
     const due = await Course.find({
       published: true,
@@ -80,7 +89,7 @@ export async function GET(request: Request) {
       }
     }
 
-    return NextResponse.json({ ok: true, opened, sent, failed, checkedAt: now.toISOString() }, {
+    return NextResponse.json({ ok: true, opened, sent, failed, backup: backup ? { pathname: backup.pathname, sizeBytes: backup.sizeBytes, collectionCount: backup.collectionCount, documentCount: backup.documentCount } : null, backupFailed, checkedAt: now.toISOString() }, {
       headers: { 'Cache-Control': 'no-store' },
     });
   } catch (error) {
