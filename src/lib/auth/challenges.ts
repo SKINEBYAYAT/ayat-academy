@@ -18,7 +18,6 @@ export function deliverChallenge(email: string, token: string, code: string, pur
       const details = error as { name?: string; message?: string; code?: string; responseCode?: number; command?: string };
       console.error('Security email delivery failed.', {
         name: details?.name,
-        message: details?.message,
         code: details?.code,
         responseCode: details?.responseCode,
         command: details?.command,
