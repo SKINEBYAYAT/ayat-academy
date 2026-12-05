@@ -6,10 +6,10 @@ export const password = z.string()
   .max(128)
   .refine(value => Buffer.byteLength(value, 'utf8') <= 72, 'Password must be at most 72 UTF-8 bytes.')
   .refine(value => /\p{L}/u.test(value), 'Include at least one letter.');
-export const fullName = z.string().trim().min(2).max(100);
+const personName = z.string().trim().min(1, 'Enter your name.').max(50).transform(value => { const chars = Array.from(value); return chars.length ? chars[0].toLocaleUpperCase() + chars.slice(1).join('') : value; });
 const passwordConfirmation = z.string().min(1).max(128);
 
-export const registerSchema = z.object({ fullName, email, password, passwordConfirmation })
+export const registerSchema = z.object({ firstName: personName, lastName: personName, email, password, passwordConfirmation })
   .refine(value => value.password === value.passwordConfirmation, {
     path: ['passwordConfirmation'],
     message: 'Passwords do not match.',
