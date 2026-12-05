@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { progressStats } from '../src/lib/learning/service';
+import { isLessonAccessible, progressStats } from '../src/lib/learning/service';
 
 test('progress percentage counts required lessons only', () => {
   const lessons = [
@@ -10,20 +10,20 @@ test('progress percentage counts required lessons only', () => {
   ];
 
   assert.deepEqual(progressStats(lessons, []), {
-    requiredCount: 2,
-    completedRequired: 0,
+    lessonCount: 2,
+    completedCount: 0,
     percentage: 0,
   });
 
   assert.deepEqual(progressStats(lessons, ['a']), {
-    requiredCount: 2,
-    completedRequired: 1,
+    lessonCount: 2,
+    completedCount: 1,
     percentage: 50,
   });
 
   assert.deepEqual(progressStats(lessons, ['a', 'b']), {
-    requiredCount: 2,
-    completedRequired: 2,
+    lessonCount: 2,
+    completedCount: 2,
     percentage: 100,
   });
 
@@ -37,4 +37,22 @@ test('progress percentage counts required lessons only', () => {
 test('progress ignores duplicate completed lesson ids', () => {
   const lessons = [{ _id: 'a', required: true }, { _id: 'b', required: true }];
   assert.equal(progressStats(lessons, ['a', 'a', 'a']).percentage, 50);
+});
+
+
+test('lesson unlock policy blocks skipping required lessons and later bonus lessons', () => {
+  const lessons = [
+    { _id: 'a', required: true },
+    { _id: 'bonus', required: false },
+    { _id: 'b', required: true },
+    { _id: 'c', required: true },
+  ];
+  assert.equal(isLessonAccessible(lessons, [], 'a'), true);
+  assert.equal(isLessonAccessible(lessons, [], 'bonus'), false);
+  assert.equal(isLessonAccessible(lessons, [], 'b'), false);
+  assert.equal(isLessonAccessible(lessons, ['a'], 'bonus'), true);
+  assert.equal(isLessonAccessible(lessons, ['a'], 'b'), true);
+  assert.equal(isLessonAccessible(lessons, ['a', 'b'], 'c'), true);
+  assert.equal(isLessonAccessible(lessons, ['a', 'b', 'c'], 'bonus'), true);
+  assert.equal(isLessonAccessible(lessons, ['a'], 'missing'), false);
 });
