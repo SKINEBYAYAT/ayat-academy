@@ -14,7 +14,8 @@ export async function GET(request: Request, context: { params: Promise<{ provide
     assertAuthConfig();
     await connectDB();
     await rateLimit('oauth-start:' + requestIp(request) + ':' + provider, 15);
-    return NextResponse.redirect(await createOAuthAuthorization(provider as OAuthProvider), 302);
+    const next = new URL(request.url).searchParams.get('next') ?? '';
+    return NextResponse.redirect(await createOAuthAuthorization(provider as OAuthProvider, next), 302);
   } catch (error) {
     return errorResponse(error);
   }
