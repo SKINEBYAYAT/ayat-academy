@@ -3,6 +3,7 @@ import { requireUser } from '@/lib/auth/session';
 import { Course, Level, Section, Lesson } from '@/lib/db/models/courses';
 import { courseInput } from '@/lib/admin/course-validation';
 import { errorResponse, readJson, sameOrigin, HttpError } from '@/lib/http';
+import { auditAdminAction } from '@/lib/audit/admin';
 
 export async function GET() {
   try {
@@ -23,11 +24,12 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     sameOrigin(request);
-    await requireUser(true);
+    const admin = await requireUser(true);
     const data = courseInput.parse(await readJson(request));
     if (data.salePriceMinor != null && data.salePriceMinor > data.priceMinor) throw new HttpError(400, 'Sale price cannot be greater than the regular price.');
     if (await Course.exists({ slug: data.slug })) throw new HttpError(409, 'That course URL is already in use.');
     const course = await Course.create(data);
+    await auditAdminAction(admin, request, { action: 'course.created', targetType: 'course', targetId: String(course._id), summary: 'Created course ' + course.title });
     return NextResponse.json({ course: { id: String(course._id), slug: course.slug } }, { status: 201 });
   } catch (error) { return errorResponse(error); }
 }
