@@ -23,7 +23,7 @@ export async function register(data: unknown, _request: Request) {
   let user;
   try {
     user = await User.create({
-      fullName: input.fullName,
+      fullName: input.firstName + ' ' + input.lastName,
       email: input.email,
       passwordHash: await hashPassword(input.password),
       role: 'student',
