@@ -14,6 +14,7 @@ export function VideoPlayer({
   courseId,
   lessonId,
   initialPosition = 0,
+  watermarkText,
 }: {
   src?: string;
   playbackId?: string;
@@ -21,6 +22,7 @@ export function VideoPlayer({
   courseId: string;
   lessonId: string;
   initialPosition?: number;
+  watermarkText: string;
 }) {
   const lastSaved = useRef(initialPosition);
   const muxRef = useRef<MuxElement | null>(null);
@@ -79,18 +81,22 @@ export function VideoPlayer({
   }, [playbackId, playbackToken, initialPosition]);
 
   if (playbackId && playbackToken) {
-    return createElement('mux-player', {
-      ref: muxRef,
-      'playback-id': playbackId,
-      controls: true,
-      class: 'course-video mux-course-video',
-      style: { width: '100%', aspectRatio: '16 / 9', display: 'block', background: '#111' },
-    });
+    return <div className="course-video-frame">
+      {createElement('mux-player', {
+        ref: muxRef,
+        'playback-id': playbackId,
+        controls: true,
+        class: 'course-video mux-course-video',
+        style: { width: '100%', aspectRatio: '16 / 9', display: 'block', background: '#111' },
+      })}
+      <div className="course-video-watermark" aria-hidden="true">{watermarkText} · Ayat Academy</div>
+    </div>;
   }
 
   if (!src) return null;
 
-  return <video
+  return <div className="course-video-frame">
+    <video
     className="course-video"
     controls
     preload="metadata"
@@ -114,5 +120,7 @@ export function VideoPlayer({
         void save(current);
       }
     }}
-  />;
+    />
+    <div className="course-video-watermark" aria-hidden="true">{watermarkText} · Ayat Academy</div>
+  </div>;
 }
