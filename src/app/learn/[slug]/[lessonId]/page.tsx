@@ -79,6 +79,7 @@ export default async function LessonPage({ params }: { params: Promise<{ slug: s
           courseId={String(course._id)}
           lessonId={String(lesson._id)}
           initialPosition={position}
+          watermarkText={user.fullName}
         />}
         {lesson.content && <MarkdownContent content={lesson.content} />}
 
