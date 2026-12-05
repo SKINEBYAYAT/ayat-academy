@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import mongoose from 'mongoose';
 import { requireUser } from '@/lib/auth/session';
-import { CourseProgress, Lesson } from '@/lib/db/models/courses';
+import { CourseProgress } from '@/lib/db/models/courses';
 import { getPublishedCourseTree, progressStats, requireCourseAccess } from '@/lib/learning/service';
 import { errorResponse, HttpError, readJson, sameOrigin } from '@/lib/http';
 import { ensureCertificateForCompletion } from '@/lib/certificates/service';
@@ -33,6 +33,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ cours
     const lessonIndex = tree.lessons.findIndex(item => String(item._id) === lessonId);
     if (lessonIndex < 0) throw new HttpError(404, 'Lesson not found.');
 
+    const lesson = tree.lessons[lessonIndex];
     const existingProgress = await CourseProgress.findOne({ userId: user._id, courseId: course._id });
     const previouslyCompleted = new Set((existingProgress?.completedLessonIds ?? []).map(String));
 
@@ -62,17 +63,13 @@ export async function PATCH(request: Request, context: { params: Promise<{ cours
       currentLessonId: lesson._id,
       lastAccessedAt: new Date(),
     };
-    const operations: Record<string, unknown> = { $set: { ...update, completedLessonIds: validCompletedIds } };
-
-    if (input.completedLessonId) {
-      operations.$addToSet = { completedLessonIds: new mongoose.Types.ObjectId(input.completedLessonId) };
+    if (input.completedLessonId && !repairedCompleted.has(input.completedLessonId)) {
+      validCompletedIds.push(new mongoose.Types.ObjectId(input.completedLessonId));
     }
     if (input.videoPositionSeconds != null) {
-      operations.$set = {
-        ...update,
-        ['videoPositions.' + String(lesson._id)]: Math.floor(input.videoPositionSeconds),
-      };
+      update['videoPositions.' + String(lesson._id)] = Math.floor(input.videoPositionSeconds);
     }
+    const operations: Record<string, unknown> = { $set: { ...update, completedLessonIds: validCompletedIds } };
 
     const progress = await CourseProgress.findOneAndUpdate(
       { userId: user._id, courseId: course._id },
