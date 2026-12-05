@@ -3,7 +3,9 @@ import { Schema, model, models, type InferSchemaType, type Model } from 'mongoos
 const userSchema = new Schema({
   fullName: { type: String, required: true, maxlength: 100 },
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
-  passwordHash: { type: String, required: true, select: false },
+  passwordHash: { type: String, required: false, select: false },
+  googleSubject: { type: String, unique: true, sparse: true, select: false },
+  appleSubject: { type: String, unique: true, sparse: true, select: false },
   role: { type: String, enum: ['student', 'admin'], default: 'student', required: true },
   emailVerifiedAt: Date,
   authVersion: { type: Number, default: 0, required: true },
