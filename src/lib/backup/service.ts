@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
-import { put } from '@vercel/blob';
+import { del, list, put } from '@vercel/blob';
 import { HttpError } from '@/lib/http';
 
 const MAGIC = Buffer.from('AYATBKP1');
@@ -86,8 +86,29 @@ export async function createEncryptedDatabaseBackup() {
     contentType: 'application/octet-stream',
   });
 
+  let pruned = 0;
+  try {
+    const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    let cursor: string | undefined;
+    const expired: string[] = [];
+    do {
+      const page = await list({ prefix: 'ayat-academy-backups/', limit: 1000, cursor, token });
+      for (const blob of page.blobs) {
+        if (new Date(blob.uploadedAt).getTime() < cutoff) expired.push(blob.url);
+      }
+      cursor = page.cursor ?? undefined;
+    } while (cursor);
+    if (expired.length) {
+      await del(expired, { token });
+      pruned = expired.length;
+    }
+  } catch {
+    console.error('Encrypted backup retention cleanup failed.');
+  }
+
   return {
     pathname,
+    pruned,
     sizeBytes: file.length,
     sha256: createHash('sha256').update(file).digest('hex'),
     collectionCount: names.length,
