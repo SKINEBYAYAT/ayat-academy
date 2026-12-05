@@ -89,7 +89,7 @@ export async function GET(request: Request) {
       }
     }
 
-    return NextResponse.json({ ok: true, opened, sent, failed, backup: backup ? { pathname: backup.pathname, sizeBytes: backup.sizeBytes, collectionCount: backup.collectionCount, documentCount: backup.documentCount } : null, backupFailed, checkedAt: now.toISOString() }, {
+    return NextResponse.json({ ok: true, opened, sent, failed, backup: backup ? { pathname: backup.pathname, sizeBytes: backup.sizeBytes, collectionCount: backup.collectionCount, documentCount: backup.documentCount, pruned: backup.pruned } : null, backupFailed, checkedAt: now.toISOString() }, {
       headers: { 'Cache-Control': 'no-store' },
     });
   } catch (error) {
