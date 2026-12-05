@@ -65,8 +65,8 @@ export async function GET(request: Request) {
             kind: 'waitlist-launch',
             subject: arabic ? 'أكاديمية آيات: التسجيل أصبح متاحاً' : 'Ayat Academy: enrollment is now open',
             text: arabic
-              ? 'مرحباً،\\n\\nأصبح التسجيل متاحاً الآن في دورة ' + course.title + '.\\n\\nيمكنك الاطلاع على تفاصيل الدورة والتسجيل هنا: ' + link + '\\n\\nهذه رسالة مرتبطة بطلبك للانضمام إلى قائمة الانتظار.'
-              : 'Hello,\\n\\nEnrollment is now open for ' + course.title + '.\\n\\nView the course and enroll here: ' + link + '\\n\\nYou are receiving this transactional update because you joined this course waitlist.',
+              ? 'مرحباً،\n\nأصبح التسجيل متاحاً الآن في دورة ' + course.title + '.\n\nيمكنك الاطلاع على تفاصيل الدورة والتسجيل هنا: ' + link + '\n\nهذه رسالة مرتبطة بطلبك للانضمام إلى قائمة الانتظار.'
+              : 'Hello,\n\nEnrollment is now open for ' + course.title + '.\n\nView the course and enroll here: ' + link + '\n\nYou are receiving this transactional update because you joined this course waitlist.',
           });
           await CourseWaitlist.updateOne(
             { _id: member._id, notifiedAt: { $exists: false } },
