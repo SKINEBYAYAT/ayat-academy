@@ -84,8 +84,8 @@ export function AuthForm({ mode, next = '', googleEnabled = false, appleEnabled 
   </form>
   {['login', 'register'].includes(mode) && <div className="oauth-options">
     {(googleEnabled || appleEnabled) ? <><div className="oauth-divider"><span>Or continue with</span></div><div className="oauth-buttons">
-      {googleEnabled && <Link className="button secondary oauth-button" href="/api/auth/oauth/google">Continue with Google</Link>}
-      {appleEnabled && <Link className="button secondary oauth-button" href="/api/auth/oauth/apple">Continue with Apple</Link>}
+      {googleEnabled && <Link className="button secondary oauth-button" href={safeNext ? "/api/auth/oauth/google?next=" + encodeURIComponent(safeNext) : "/api/auth/oauth/google"}>Continue with Google</Link>}
+      {appleEnabled && <Link className="button secondary oauth-button" href={safeNext ? "/api/auth/oauth/apple?next=" + encodeURIComponent(safeNext) : "/api/auth/oauth/apple"}>Continue with Apple</Link>}
     </div></> : <p className="auth-help-text">Google and Apple sign-in will appear here once provider credentials are configured.</p>}
   </div>}
   {mode === 'verify' && <p className="form-foot">Didn’t receive a code? <button className="resend" onClick={resend} disabled={busy || cooldown > 0 || !token}>{cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend code'}</button><br /><Link className="text-link" href="/login">Start again with a new sign-in</Link></p>}
