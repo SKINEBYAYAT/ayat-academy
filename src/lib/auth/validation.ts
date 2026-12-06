@@ -10,11 +10,23 @@ export const fullName = z.string().trim().min(2).max(100);
 export const personName = z.string().trim().min(1, 'Enter your name.').max(50).transform(value => { const chars = Array.from(value); return chars.length ? chars[0].toLocaleUpperCase() + chars.slice(1).join('') : value; });
 const passwordConfirmation = z.string().min(1).max(128);
 
-export const registerSchema = z.object({ firstName: personName, lastName: personName, email, password, passwordConfirmation })
-  .refine(value => value.password === value.passwordConfirmation, {
-    path: ['passwordConfirmation'],
-    message: 'Passwords do not match.',
-  });
+export const registerSchema = z.object({
+  firstName: personName.optional(),
+  lastName: personName.optional(),
+  fullName: fullName.optional(),
+  email,
+  password,
+  passwordConfirmation,
+}).refine(value => Boolean(value.fullName || (value.firstName && value.lastName)), {
+  message: 'Enter your first and last name.',
+  path: ['firstName'],
+}).refine(value => Boolean(value.fullName) || Boolean(value.firstName && value.lastName), {
+  message: 'Enter your first and last name.',
+  path: ['lastName'],
+}).refine(value => value.password === value.passwordConfirmation, {
+  path: ['passwordConfirmation'],
+  message: 'Passwords do not match.',
+});
 export const loginSchema = z.object({ email, password: z.string().min(1).max(200) });
 export const verifySchema = z.object({ challenge: z.string().min(40).max(100), code: z.string().regex(/^\d{6}$/), trustDevice: z.boolean().default(false) });
 export const challengeSchema = z.object({ challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/) });
