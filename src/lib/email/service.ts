@@ -4,7 +4,7 @@ import { assertEmailConfig } from '@/lib/config';
 
 export type EmailKind = 'verification' | 'login' | 'password-reset' | 'purchase' | 'completion' | 'certificate' | 'waitlist-launch' | 'support';
 
-export async function sendEmail(message: { to: string; subject: string; text: string; kind: EmailKind; replyTo?: string }) {
+export async function sendEmail(message: { to: string; subject: string; text: string; html?: string; kind: EmailKind; replyTo?: string }) {
   assertEmailConfig();
   const { EMAIL_PROVIDER = 'smtp', SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, EMAIL_FROM } = process.env;
   const resendApiKey = process.env.RESEND_API_KEY || process.env.EMAIL_API_KEY;
@@ -19,6 +19,7 @@ export async function sendEmail(message: { to: string; subject: string; text: st
         to: [message.to],
         subject: message.subject,
         text: message.text,
+        ...(message.html ? { html: message.html } : {}),
         ...(message.replyTo ? { reply_to: message.replyTo } : {}),
       }),
       signal: AbortSignal.timeout(10000),
@@ -41,6 +42,7 @@ export async function sendEmail(message: { to: string; subject: string; text: st
   });
   await transport.sendMail({
     from: EMAIL_FROM, to: message.to, subject: message.subject, text: message.text,
+    ...(message.html ? { html: message.html } : {}),
     ...(message.replyTo ? { replyTo: message.replyTo } : {}),
   });
 }
