@@ -18,6 +18,7 @@ test('Phase 1 production HTTP and MongoDB security integration', { timeout: 3000
   await mongoose.connect(mongo.getUri());
   await Promise.all([User.init(), Session.init(), TrustedDevice.init(), VerificationCode.init(), RateLimit.init(), PendingRegistration.init(), Enrollment.init()]);
   process.env.AUTH_SECRET = 'integration-only-secret-not-for-deployment-123456';
+  let smtpTranscript = '';
   const smtpServer = createServer(socket => {
     socket.setEncoding('utf8');
     let buffer = '';
@@ -29,6 +30,7 @@ test('Phase 1 production HTTP and MongoDB security integration', { timeout: 3000
       let boundary = buffer.indexOf('\r\n');
       while (boundary >= 0) {
         const line = buffer.slice(0, boundary);
+        smtpTranscript += line.split(' ')[0] + ' ';
         buffer = buffer.slice(boundary + 2);
         if (inData) {
           if (line === '.') { inData = false; socket.write('250 2.0.0 queued\r\n'); }
@@ -123,7 +125,7 @@ test('Phase 1 production HTTP and MongoDB security integration', { timeout: 3000
   await t.test('registration validates input, hashes passwords, and protects duplicate emails', async () => {
     assert.equal((await post('register', { ...account, passwordConfirmation: 'mismatch' })).status, 400);
     assert.equal((await post('login', { email: { $ne: null }, password: 'test' })).status, 400);
-    const response = await post('register', { ...account, role: 'admin' }); assert.equal(response.status, 200);
+    const response = await post('register', { ...account, role: 'admin' }); assert.equal(response.status, 200, 'register failed: ' + await response.clone().text() + '; SMTP: ' + smtpTranscript);
     challenge = (await response.json()).challenge;
     assert.equal(await User.countDocuments({ email: account.email }), 0);
     const pending = await PendingRegistration.findOne({ email: account.email }).select('+passwordHash'); assert.ok(pending);
