@@ -98,7 +98,7 @@ test('Phase 1 production HTTP and MongoDB security integration', { timeout: 3000
     assert.equal(html.includes('student@example.com'), false);
     assert.equal(html.includes('Academy administration'), false);
   }
-  const account = { fullName: 'Test Student', email: 'student@example.com', password: 'A secure student passphrase!', passwordConfirmation: 'A secure student passphrase!' };
+  const account = { fullName: 'Test Student', email: 'student@example.com', password: 'A secure student passphrase!' };
   let challenge = '';
   let studentCookie = '';
   let deviceCookie = '';
@@ -123,7 +123,7 @@ test('Phase 1 production HTTP and MongoDB security integration', { timeout: 3000
     assert.equal((await fetch(base + '/api/auth/login', { method: 'POST', headers: { origin: 'https://attacker.example', 'content-type': 'application/json' }, body: '{}' })).status, 403);
   });
   await t.test('registration validates input, hashes passwords, and protects duplicate emails', async () => {
-    assert.equal((await post('register', { ...account, passwordConfirmation: 'mismatch' })).status, 400);
+    assert.equal((await post('register', { ...account, password: 'short' })).status, 400);
     assert.equal((await post('login', { email: { $ne: null }, password: 'test' })).status, 400);
     const response = await post('register', { ...account, role: 'admin' }); assert.equal(response.status, 200, 'register failed: ' + await response.clone().text() + '; SMTP: ' + smtpTranscript);
     challenge = (await response.json()).challenge;
