@@ -16,16 +16,12 @@ export const registerSchema = z.object({
   fullName: fullName.optional(),
   email,
   password,
-  passwordConfirmation,
 }).refine(value => Boolean(value.fullName || (value.firstName && value.lastName)), {
   message: 'Enter your first and last name.',
   path: ['firstName'],
 }).refine(value => Boolean(value.fullName) || Boolean(value.firstName && value.lastName), {
   message: 'Enter your first and last name.',
   path: ['lastName'],
-}).refine(value => value.password === value.passwordConfirmation, {
-  path: ['passwordConfirmation'],
-  message: 'Passwords do not match.',
 });
 export const loginSchema = z.object({ email, password: z.string().min(1).max(200) });
 export const verifySchema = z.object({ challenge: z.string().min(40).max(100), code: z.string().regex(/^\d{6}$/), trustDevice: z.boolean().default(false) });
