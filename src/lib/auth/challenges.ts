@@ -42,8 +42,9 @@ export async function sendChallenge(user: UserData & { _id: Types.ObjectId }, pu
   await rateLimit('email:' + purpose + ':' + user._id, 5);
   const token = newToken();
   const code = purpose === 'login' ? newCode() : token;
-  await VerificationCode.create({ tokenHash: hashToken(token), codeHash: hashToken(token + ':' + code), userId: user._id, purpose, authVersion: user.authVersion, expiresAt: new Date(Date.now() + 600000) });
-  await deliverChallenge(user.email, token, code, purpose, user.fullName);
+  const record = await VerificationCode.create({ tokenHash: hashToken(token), codeHash: hashToken(token + ':' + code), userId: user._id, purpose, authVersion: user.authVersion, expiresAt: new Date(Date.now() + 600000) });
+  try { await deliverChallenge(user.email, token, code, purpose, user.fullName); }
+  catch (error) { await VerificationCode.deleteOne({ _id: record._id }); throw error; }
   return token;
 }
 
@@ -52,8 +53,9 @@ export async function sendSignupChallenge(pending: PendingRegistrationData & { _
   await rateLimit('email:signup:' + pending._id, 5);
   const token = newToken();
   const code = newCode();
-  await VerificationCode.create({ tokenHash: hashToken(token), codeHash: hashToken(token + ':' + code), userId: pending._id, purpose: 'signup', authVersion: 0, expiresAt: new Date(Date.now() + 600000) });
-  await deliverChallenge(pending.email, token, code, 'signup', pending.fullName);
+  const record = await VerificationCode.create({ tokenHash: hashToken(token), codeHash: hashToken(token + ':' + code), userId: pending._id, purpose: 'signup', authVersion: 0, expiresAt: new Date(Date.now() + 600000) });
+  try { await deliverChallenge(pending.email, token, code, 'signup', pending.fullName); }
+  catch (error) { await VerificationCode.deleteOne({ _id: record._id }); throw error; }
   return token;
 }
 
