@@ -16,6 +16,15 @@ const userSchema = new Schema({
 export type UserData = InferSchemaType<typeof userSchema>;
 export const User = (models.User as Model<UserData>) || model('User', userSchema);
 
+const pendingRegistrationSchema = new Schema({
+  fullName: { type: String, required: true, maxlength: 100 },
+  email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+  passwordHash: { type: String, required: true, select: false },
+  expiresAt: { type: Date, required: true, expires: 0 },
+}, { timestamps: true });
+export type PendingRegistrationData = InferSchemaType<typeof pendingRegistrationSchema>;
+export const PendingRegistration = (models.PendingRegistration as Model<PendingRegistrationData>) || model('PendingRegistration', pendingRegistrationSchema);
+
 const sessionSchema = new Schema({
   tokenHash: { type: String, required: true, unique: true },
   userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
@@ -29,7 +38,7 @@ const codeSchema = new Schema({
   tokenHash: { type: String, required: true, unique: true },
   codeHash: { type: String, required: true, select: false },
   userId: { type: Schema.Types.ObjectId, required: true, index: true },
-  purpose: { type: String, enum: ['login', 'reset'], required: true },
+  purpose: { type: String, enum: ['login', 'reset', 'signup'], required: true },
   authVersion: { type: Number, required: true },
   attempts: { type: Number, default: 0 },
   lastSentAt: { type: Date, required: true, default: Date.now },
