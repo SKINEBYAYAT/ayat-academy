@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { HttpError } from '@/lib/http';
-import { User, Session, VerificationCode, TrustedDevice, RateLimit } from './models/auth';
+import { User, Session, VerificationCode, TrustedDevice, RateLimit, PendingRegistration } from './models/auth';
 
 const state = globalThis as typeof globalThis & { mongoPromise?: Promise<typeof mongoose> };
 
@@ -18,7 +18,7 @@ export async function connectDB() {
 
   state.mongoPromise ??= mongoose.connect(uri, { serverSelectionTimeoutMS: 5000 }).then(async connection => {
     // Security depends on unique indexes being ready before accepting requests.
-    await Promise.all([User.init(), Session.init(), VerificationCode.init(), TrustedDevice.init(), RateLimit.init()]);
+    await Promise.all([User.init(), Session.init(), VerificationCode.init(), TrustedDevice.init(), RateLimit.init(), PendingRegistration.init()]);
     return connection;
   }).catch(error => {
     state.mongoPromise = undefined;
