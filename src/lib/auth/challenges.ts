@@ -1,9 +1,8 @@
 import 'server-only';
-import { VerificationCode, User, type UserData } from '@/lib/db/models/auth';
+import { VerificationCode, User, PendingRegistration, type UserData, type PendingRegistrationData } from '@/lib/db/models/auth';
 import { hashToken, newCode, newToken } from './crypto';
 import { sendEmail } from '@/lib/email/service';
 import type { Types } from 'mongoose';
-import { after } from 'next/server';
 import { rateLimit } from './rate-limit';
 import { assertEmailConfig, getAppUrl } from '@/lib/config';
 import { HttpError } from '@/lib/http';
@@ -14,10 +13,10 @@ function escapeHtml(value: string) {
   })[character] || character);
 }
 
-function challengeEmailHtml(purpose: 'login' | 'reset', code: string, token: string, name?: string) {
+function challengeEmailHtml(purpose: 'login' | 'reset' | 'signup', code: string, token: string, name?: string) {
   const appUrl = getAppUrl();
   const greeting = name ? 'Hello ' + escapeHtml(name) + ',' : 'Hello,';
-  const isLogin = purpose === 'login';
+  const isLogin = purpose === 'login' || purpose === 'signup';
   const actionUrl = appUrl + '/reset-password#token=' + encodeURIComponent(token);
   const content = isLogin
     ? '<p style="margin:0 0 24px;color:#5f6964;font-size:15px;line-height:1.7">Use this one-time security code to continue signing in to your account.</p><div style="background:#ffffff;border:1px solid #e5e8e4;border-radius:12px;padding:22px 16px;text-align:center"><div style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#78827c;margin-bottom:10px">Your security code</div><div style="font-size:34px;letter-spacing:9px;font-weight:700;color:#263b35">' + escapeHtml(code) + '</div></div><p style="margin:18px 0 0;color:#78827c;font-size:13px;line-height:1.6">This code expires in 10 minutes and can only be used once.</p>'
@@ -25,32 +24,20 @@ function challengeEmailHtml(purpose: 'login' | 'reset', code: string, token: str
   return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:32px 12px;background:#f5f1ea;font-family:Arial,Helvetica,sans-serif;color:#263b35"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto"><tr><td style="background:#f5f1ea;padding:12px 8px 28px;text-align:center"><img src="' + escapeHtml(appUrl + '/pwa-icon?size=192') + '" width="56" height="56" alt="Ayat Academy" style="display:block;margin:0 auto 12px;border-radius:12px"><div style="font-size:19px;font-weight:700;letter-spacing:2px;color:#263b35">AYAT ACADEMY</div><div style="margin-top:7px;font-size:10px;letter-spacing:2px;color:#78827c">LEARN &bull; GROW &bull; UNDERSTAND</div></td></tr><tr><td style="background:#ffffff;border:1px solid #e8e4dc;border-radius:16px;padding:36px 32px"><div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#8a948d;margin-bottom:12px">' + (isLogin ? 'Account security' : 'Account recovery') + '</div><h1 style="margin:0 0 18px;font-size:27px;line-height:1.25;color:#263b35">' + (isLogin ? 'Your sign-in code' : 'Reset your password') + '</h1><p style="margin:0 0 18px;color:#5f6964;font-size:15px;line-height:1.7">' + greeting + '</p>' + content + '<p style="margin:28px 0 0;color:#78827c;font-size:13px;line-height:1.6">If you did not request this, you can safely ignore this email. Never share your code or reset link with anyone.</p></td></tr><tr><td style="padding:24px 12px;text-align:center;color:#78827c;font-size:12px;line-height:1.7">A deeper understanding of skin.<br>AYAT ACADEMY</td></tr></table></body></html>';
 }
 
-export function deliverChallenge(email: string, token: string, code: string, purpose: 'login' | 'reset', name?: string) {
-  // Run after the HTTP response: SMTP timing/failure must not reveal account existence.
-  // Next's after() keeps the Vercel invocation alive for this work.
-  after(async () => {
-    try {
-      const isLogin = purpose === 'login';
+export async function deliverChallenge(email: string, token: string, code: string, purpose: 'login' | 'reset' | 'signup', name?: string) {
+    {
+      const isLogin = purpose === 'login' || purpose === 'signup';
       const resetUrl = getAppUrl() + '/reset-password#token=' + token;
       await sendEmail({
         to: email,
         kind: isLogin ? 'login' : 'password-reset',
-        subject: isLogin ? 'Your Ayat Academy security code' : 'Reset your Ayat Academy password',
+        subject: purpose === 'signup' ? 'Verify your Ayat Academy email' : isLogin ? 'Your Ayat Academy security code' : 'Reset your Ayat Academy password',
         text: isLogin
           ? 'Your one-time security code is ' + code + '. It expires in 10 minutes. If you did not request this, do not share this code.'
           : 'Reset your password: ' + resetUrl + '\nThis link expires in 10 minutes and can only be used once.',
         html: challengeEmailHtml(purpose, code, token, name),
       });
-    } catch (error) {
-      const details = error as { name?: string; message?: string; code?: string; responseCode?: number; command?: string };
-      console.error('Security email delivery failed.', {
-        name: details?.name,
-        code: details?.code,
-        responseCode: details?.responseCode,
-        command: details?.command,
-      });
     }
-  });
 }
 export async function sendChallenge(user: UserData & { _id: Types.ObjectId }, purpose: 'login' | 'reset') {
   assertEmailConfig();
@@ -58,10 +45,19 @@ export async function sendChallenge(user: UserData & { _id: Types.ObjectId }, pu
   const token = newToken();
   const code = purpose === 'login' ? newCode() : token;
   await VerificationCode.create({ tokenHash: hashToken(token), codeHash: hashToken(token + ':' + code), userId: user._id, purpose, authVersion: user.authVersion, expiresAt: new Date(Date.now() + 600000) });
-  deliverChallenge(user.email, token, code, purpose, user.fullName);
+  await deliverChallenge(user.email, token, code, purpose, user.fullName);
   return token;
 }
 
+export async function sendSignupChallenge(pending: PendingRegistrationData & { _id: Types.ObjectId }) {
+  assertEmailConfig();
+  await rateLimit('email:signup:' + pending._id, 5);
+  const token = newToken();
+  const code = newCode();
+  await VerificationCode.create({ tokenHash: hashToken(token), codeHash: hashToken(token + ':' + code), userId: pending._id, purpose: 'signup', authVersion: 0, expiresAt: new Date(Date.now() + 600000) });
+  await deliverChallenge(pending.email, token, code, 'signup', pending.fullName);
+  return token;
+}
 
 export async function resendChallenge(token: string) {
   assertEmailConfig();
@@ -75,7 +71,8 @@ export async function resendChallenge(token: string) {
   if (now.getTime() - challenge.lastSentAt.getTime() < 60_000) {
     throw new HttpError(429, 'Please wait before requesting another code.');
   }
-  const user = await User.findOne({ _id: challenge.userId, authVersion: challenge.authVersion });
+  const signup = challenge.purpose === 'signup';
+  const user = signup ? await PendingRegistration.findOne({ _id: challenge.userId, expiresAt: { $gt: now } }).select('+passwordHash') : await User.findOne({ _id: challenge.userId, authVersion: challenge.authVersion });
   if (!user) throw new HttpError(410, 'This verification request is no longer valid.');
   const code = challenge.purpose === 'login' ? newCode() : token;
   const updated = await VerificationCode.findOneAndUpdate(
@@ -84,6 +81,6 @@ export async function resendChallenge(token: string) {
     { returnDocument: 'after' },
   );
   if (!updated) throw new HttpError(429, 'Please request another code in a moment.');
-  deliverChallenge(user.email, token, code, challenge.purpose, user.fullName);
+  await deliverChallenge(user.email, token, code, challenge.purpose as 'login' | 'reset' | 'signup', user.fullName);
   return { message: 'If this request is still valid, a new security message has been sent.' };
 }
