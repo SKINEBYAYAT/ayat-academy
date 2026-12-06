@@ -2,11 +2,11 @@ import 'server-only';
 import { cookies } from 'next/headers';
 import { Types } from 'mongoose';
 import { NextResponse } from 'next/server';
-import { User, Session, TrustedDevice, VerificationCode } from '@/lib/db/models/auth';
+import { User, Session, TrustedDevice, VerificationCode, PendingRegistration } from '@/lib/db/models/auth';
 import { registerSchema, loginSchema, verifySchema, resetSchema, forgotSchema, challengeSchema } from './validation';
 import { hashPassword, verifyPassword, hashToken, newToken } from './crypto';
 import { rateLimit } from './rate-limit';
-import { sendChallenge, resendChallenge } from './challenges';
+import { sendChallenge, sendSignupChallenge, resendChallenge } from './challenges';
 import { createSession, cookieOptions, deviceCookie, sessionCookie } from './session';
 import { HttpError } from '@/lib/http';
 import { SupportTicket } from '@/lib/db/models/support';
@@ -20,24 +20,20 @@ export async function register(data: unknown, _request: Request) {
     throw new HttpError(409, 'An account with this email already exists. Please sign in.');
   }
 
-  let user;
+  const fullName = input.firstName && input.lastName ? input.firstName + ' ' + input.lastName : input.fullName!;
+  const passwordHash = await hashPassword(input.password);
+  const expiresAt = new Date(Date.now() + 30 * 60_000);
+  // Only a short-lived pending record is stored before email verification.
+  // No permanent User or login session exists until the code is confirmed.
+  await PendingRegistration.deleteMany({ email: input.email });
+  const pending = await PendingRegistration.create({ fullName, email: input.email, passwordHash, expiresAt });
+  let challenge: string;
   try {
-    user = await User.create({
-      fullName: input.firstName && input.lastName ? input.firstName + ' ' + input.lastName : input.fullName!,
-      profileCompletedAt: new Date(),
-      email: input.email,
-      passwordHash: await hashPassword(input.password),
-      role: 'student',
-    });
+    challenge = await sendSignupChallenge(pending);
   } catch (error) {
-    if ((error as { code?: number }).code === 11000) {
-      throw new HttpError(409, 'An account with this email already exists. Please sign in.');
-    }
+    await VerificationCode.deleteMany({ userId: pending._id, purpose: 'signup' });
     throw error;
   }
-
-  // New accounts remain unable to sign in until the email address is verified.
-  const challenge = await sendChallenge(user, 'login');
   return NextResponse.json({ challenge });
 }
 
@@ -78,7 +74,7 @@ export async function verify(data: unknown, request: Request) {
   const input = verifySchema.parse(data);
   await rateLimit(`verify:${input.challenge}`, 5);
   const challenge = await VerificationCode.findOneAndUpdate({
-    tokenHash: hashToken(input.challenge), purpose: 'login',
+    tokenHash: hashToken(input.challenge), purpose: { $in: ['login', 'signup'] },
     expiresAt: { $gt: new Date() }, attempts: { $lt: 5 },
   }, { $inc: { attempts: 1 } }, { returnDocument: 'after' }).select('+codeHash');
   if (!challenge || challenge.codeHash !== hashToken(`${input.challenge}:${input.code}`)) {
@@ -87,12 +83,32 @@ export async function verify(data: unknown, request: Request) {
   const consumed = await VerificationCode.deleteOne({ _id: challenge._id, codeHash: challenge.codeHash });
   if (consumed.deletedCount !== 1) throw new HttpError(400, 'This code has already been used.');
 
-  const user = await User.findOneAndUpdate(
-    { _id: challenge.userId, authVersion: challenge.authVersion },
-    { $set: { emailVerifiedAt: new Date() } },
-    { returnDocument: 'after' },
-  );
-  if (!user) throw new HttpError(400, 'Please sign in again.');
+  let user;
+  if (challenge.purpose === 'signup') {
+    const pending = await PendingRegistration.findOne({ _id: challenge.userId, expiresAt: { $gt: new Date() } }).select('+passwordHash');
+    if (!pending) throw new HttpError(400, 'This registration has expired. Please sign up again.');
+    try {
+      user = await User.create({
+        fullName: pending.fullName,
+        email: pending.email,
+        passwordHash: pending.passwordHash,
+        role: 'student',
+        emailVerifiedAt: new Date(),
+        profileCompletedAt: new Date(),
+      });
+    } catch (error) {
+      if ((error as { code?: number }).code === 11000) throw new HttpError(409, 'An account with this email already exists. Please sign in.');
+      throw error;
+    }
+    await PendingRegistration.deleteOne({ _id: pending._id });
+  } else {
+    user = await User.findOneAndUpdate(
+      { _id: challenge.userId, authVersion: challenge.authVersion },
+      { $set: { emailVerifiedAt: new Date() } },
+      { returnDocument: 'after' },
+    );
+    if (!user) throw new HttpError(400, 'Please sign in again.');
+  }
 
   if (user.role !== 'admin') {
     const jar = await cookies();
