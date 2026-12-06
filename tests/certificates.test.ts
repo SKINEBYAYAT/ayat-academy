@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { User } from '../src/lib/db/models/auth';
-import { Course, CourseProgress } from '../src/lib/db/models/courses';
+import { Course, CourseProgress, Level, Section, Lesson } from '../src/lib/db/models/courses';
 import { Certificate } from '../src/lib/db/models/commerce';
 import { ensureCertificateForCompletion } from '../src/lib/certificates/service';
 
@@ -15,7 +15,7 @@ test('completed certificate-enabled courses issue exactly one certificate', { ti
   });
 
   await mongoose.connect(mongo.getUri());
-  await Promise.all([User.init(), Course.init(), CourseProgress.init(), Certificate.init()]);
+  await Promise.all([User.init(), Course.init(), CourseProgress.init(), Certificate.init(), Level.init(), Section.init(), Lesson.init()]);
 
   const user = await User.create({
     fullName: 'Test Student',
@@ -32,8 +32,17 @@ test('completed certificate-enabled courses issue exactly one certificate', { ti
     published: true,
     certificateEnabled: true,
   });
+  const level = await Level.create({ courseId: course._id, title: 'Foundations', published: true });
+  const section = await Section.create({ courseId: course._id, levelId: level._id, title: 'Skin basics', published: true });
+  const lesson = await Lesson.create({
+    courseId: course._id, levelId: level._id, sectionId: section._id,
+    title: 'Skin types', published: true, required: true,
+  });
   const completedAt = new Date('2026-09-26T12:00:00Z');
-  await CourseProgress.create({ userId: user._id, courseId: course._id, completedAt });
+  await CourseProgress.create({
+    userId: user._id, courseId: course._id, completedAt,
+    completedLessonIds: [lesson._id],
+  });
 
   const first = await ensureCertificateForCompletion(user._id, course._id);
   const second = await ensureCertificateForCompletion(user._id, course._id);
@@ -72,6 +81,9 @@ test('certificate-disabled courses do not issue certificates', { timeout: 120000
   });
   await CourseProgress.create({ userId: user._id, courseId: course._id, completedAt: new Date() });
 
-  const result = await ensureCertificateForCompletion(user._id, course._id);
-  assert.equal(result, null);
+  await assert.rejects(
+    ensureCertificateForCompletion(user._id, course._id),
+    error => error instanceof Error && error.message === 'Certificates are not enabled for this course.',
+  );
+  assert.equal(await Certificate.countDocuments({ userId: user._id, courseId: course._id }), 0);
 });

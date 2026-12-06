@@ -1,6 +1,6 @@
 'use client';
 
-import { createElement, useEffect, useRef } from 'react';
+import { createElement, useCallback, useEffect, useRef } from 'react';
 
 type MuxElement = HTMLElement & {
   tokens?: { playback?: string };
@@ -14,6 +14,7 @@ export function VideoPlayer({
   courseId,
   lessonId,
   initialPosition = 0,
+  watermarkText,
 }: {
   src?: string;
   playbackId?: string;
@@ -21,18 +22,19 @@ export function VideoPlayer({
   courseId: string;
   lessonId: string;
   initialPosition?: number;
+  watermarkText: string;
 }) {
   const lastSaved = useRef(initialPosition);
   const muxRef = useRef<MuxElement | null>(null);
 
-  async function save(position: number) {
+  const save = useCallback(async (position: number) => {
     await fetch('/api/learning/courses/' + courseId + '/progress', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ currentLessonId: lessonId, videoPositionSeconds: Math.max(0, Math.floor(position)) }),
       keepalive: true,
     }).catch(() => {});
-  }
+  }, [courseId, lessonId]);
 
   useEffect(() => {
     if (!playbackId || !playbackToken) return;
@@ -76,21 +78,25 @@ export function VideoPlayer({
       player.removeEventListener('timeupdate', onTime);
       player.removeEventListener('pause', onPause);
     };
-  }, [playbackId, playbackToken, initialPosition]);
+  }, [playbackId, playbackToken, initialPosition, save]);
 
   if (playbackId && playbackToken) {
-    return createElement('mux-player', {
-      ref: muxRef,
-      'playback-id': playbackId,
-      controls: true,
-      class: 'course-video mux-course-video',
-      style: { width: '100%', aspectRatio: '16 / 9', display: 'block', background: '#111' },
-    });
+    return <div className="course-video-frame">
+      {createElement('mux-player', {
+        ref: muxRef,
+        'playback-id': playbackId,
+        controls: true,
+        class: 'course-video mux-course-video',
+        style: { width: '100%', aspectRatio: '16 / 9', display: 'block', background: '#111' },
+      })}
+      <div className="course-video-watermark" aria-hidden="true">{watermarkText} · Ayat Academy</div>
+    </div>;
   }
 
   if (!src) return null;
 
-  return <video
+  return <div className="course-video-frame">
+    <video
     className="course-video"
     controls
     preload="metadata"
@@ -114,5 +120,7 @@ export function VideoPlayer({
         void save(current);
       }
     }}
-  />;
+    />
+    <div className="course-video-watermark" aria-hidden="true">{watermarkText} · Ayat Academy</div>
+  </div>;
 }

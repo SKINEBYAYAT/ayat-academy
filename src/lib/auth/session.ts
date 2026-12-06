@@ -2,7 +2,7 @@ import 'server-only';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { connectDB } from '@/lib/db/connect';
-import { Session, User, type UserData } from '@/lib/db/models/auth';
+import { Session, User, TrustedDevice, type UserData } from '@/lib/db/models/auth';
 import { hashToken, newToken } from './crypto';
 import { HttpError } from '@/lib/http';
 import type { Types } from 'mongoose';
@@ -14,17 +14,34 @@ export async function createSession(user: UserData & { _id: Types.ObjectId }) {
   const old = jar.get(sessionCookie)?.value;
   if (old) await Session.deleteOne({ tokenHash: hashToken(old) });
   const token = newToken();
-  const seconds = 60 * 60 * 24 * 30;
+  const seconds = user.role === 'admin' ? 60 * 60 * 8 : 60 * 60 * 24 * 30;
   await Session.create({ userId: user._id, authVersion: user.authVersion, role: user.role, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + seconds * 1000) });
   jar.set(sessionCookie, token, { ...cookieOptions, maxAge: seconds });
 }
 export async function currentUser() {
-  const token = (await cookies()).get(sessionCookie)?.value;
+  const jar = await cookies();
+  const token = jar.get(sessionCookie)?.value;
   if (!token) return null;
   await connectDB();
   const session = await Session.findOne({ tokenHash: hashToken(token), expiresAt: { $gt: new Date() } });
   if (!session) return null;
-  return User.findOne({ _id: session.userId, authVersion: session.authVersion, role: session.role, emailVerifiedAt: { $ne: null } });
+  const user=await User.findOne({ _id: session.userId, authVersion: session.authVersion, role: session.role, emailVerifiedAt: { $ne: null } });
+  if(!user)return null;
+  const deviceToken=jar.get(deviceCookie)?.value;
+  if(user.role!=='admin'){
+    if(!deviceToken)return null;
+    const validDevice=await TrustedDevice.exists({tokenHash:hashToken(deviceToken),userId:session.userId,authVersion:session.authVersion,expiresAt:{$gt:new Date()}});
+    if(!validDevice)return null;
+  }
+  if(deviceToken){
+    const now=new Date();
+    const staleBefore=new Date(now.getTime()-10*60*1000);
+    await TrustedDevice.updateOne(
+      {tokenHash:hashToken(deviceToken),userId:session.userId,authVersion:session.authVersion,expiresAt:{$gt:now},$or:[{lastSeenAt:{$lt:staleBefore}},{lastSeenAt:{$exists:false}}]},
+      {$set:{lastSeenAt:now}}
+    );
+  }
+  return user;
 }
 export async function requireUser(admin = false) {
   const user = await currentUser();

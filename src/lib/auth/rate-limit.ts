@@ -15,5 +15,6 @@ export async function rateLimit(subject: string, limit: number, windowSeconds = 
 }
 export function requestIp(request: Request) {
   // Vercel overwrites this header. Do not trust arbitrary forwarded headers on other hosts.
+  // Vercel overwrites this platform header; do not trust arbitrary client-supplied forwarding headers.
   return process.env.VERCEL ? request.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown' : 'local';
 }

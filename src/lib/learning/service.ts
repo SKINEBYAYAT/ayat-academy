@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import { Course, CourseProgress, Enrollment, Lesson, Level, Section } from '@/lib/db/models/courses';
 import { HttpError } from '@/lib/http';
 import { Certificate } from '@/lib/db/models/commerce';
+import { ExamAttempt } from '@/lib/db/models/exams';
 
 function activeEnrollmentQuery(userId: mongoose.Types.ObjectId, courseId: mongoose.Types.ObjectId | string) {
   return {
@@ -67,11 +68,30 @@ export function progressStats(
   lessons: Array<{ _id: unknown; required?: boolean }>,
   completedLessonIds: Array<unknown> = [],
 ) {
-  const lessonIds = lessons.map(lesson => String(lesson._id));
+  const lessonIds = lessons.filter(lesson => lesson.required !== false).map(lesson => String(lesson._id));
   const completed = new Set(completedLessonIds.map(String));
   const completedCount = lessonIds.filter(id => completed.has(id)).length;
   const percentage = lessonIds.length === 0 ? 0 : Math.round((completedCount / lessonIds.length) * 100);
   return { lessonCount: lessonIds.length, completedCount, percentage };
+}
+
+export function isVideoCompletionEligible(lesson: { videoAssetId?: string | null; durationSeconds?: number | null }, positionSeconds: number) {
+  if (!lesson.videoAssetId) return true;
+  const duration = Number(lesson.durationSeconds);
+  if (!Number.isFinite(duration) || duration <= 0) return false;
+  return positionSeconds >= Math.ceil(duration * 0.8);
+}
+
+export function isLessonAccessible(
+  lessons: Array<{ _id: unknown; required?: boolean }>,
+  completedLessonIds: Array<unknown>,
+  targetLessonId: string,
+) {
+  const targetIndex = lessons.findIndex(lesson => String(lesson._id) === targetLessonId);
+  if (targetIndex < 0) return false;
+  const completed = new Set(completedLessonIds.map(String));
+  const firstIncompleteRequired = lessons.findIndex(lesson => lesson.required !== false && !completed.has(String(lesson._id)));
+  return firstIncompleteRequired < 0 || targetIndex <= firstIncompleteRequired;
 }
 
 export async function listStudentCourses(userId: mongoose.Types.ObjectId) {
@@ -83,12 +103,14 @@ export async function listStudentCourses(userId: mongoose.Types.ObjectId) {
 
   const courseIds = enrollments.map(enrollment => enrollment.courseId);
   const courses = await Course.find({ _id: { $in: courseIds }, published: true }).sort({ order: 1, createdAt: -1 }).lean();
-  const [progresses, certificates] = await Promise.all([
+  const [progresses, certificates, passedExams] = await Promise.all([
     CourseProgress.find({ userId, courseId: { $in: courseIds } }).lean(),
     Certificate.find({ userId, courseId: { $in: courseIds }, revokedAt: { $exists: false } }).lean(),
+    ExamAttempt.find({ userId, courseId: { $in: courseIds }, passed: true }).select('courseId').lean(),
   ]);
   const progressByCourse = new Map(progresses.map(progress => [String(progress.courseId), progress]));
   const certificateByCourse = new Map(certificates.map(certificate => [String(certificate.courseId), certificate]));
+  const passedExamCourses = new Set(passedExams.map(attempt => String(attempt.courseId)));
 
   const result = [];
   for (const course of courses) {
@@ -108,6 +130,7 @@ export async function listStudentCourses(userId: mongoose.Types.ObjectId) {
       completed: stats.lessonCount > 0 && stats.percentage === 100,
       lessonCount: visibleLessons.length,
       certificate: certificateByCourse.get(String(course._id)) ?? null,
+      reviewEligible: stats.lessonCount > 0 && stats.percentage === 100 && (!course.examEnabled || passedExamCourses.has(String(course._id))),
     });
   }
 

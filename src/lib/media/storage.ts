@@ -41,9 +41,34 @@ async function saveToBlob(file: File, kind: 'image' | 'resource') {
   }
 }
 
+async function hasValidSignature(file: File) {
+  const bytes = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+  const ascii = (start: number, length: number) => String.fromCharCode(...bytes.slice(start, start + length));
+  switch (file.type) {
+    case 'image/jpeg': return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    case 'image/png': return ascii(0, 8) === '\x89PNG\r\n\x1a\n';
+    case 'image/webp': return ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WEBP';
+    case 'image/gif': return ascii(0, 6) === 'GIF87a' || ascii(0, 6) === 'GIF89a';
+    case 'image/bmp': return ascii(0, 2) === 'BM';
+    case 'image/avif':
+    case 'image/heic':
+    case 'image/heif': {
+      const brand = ascii(8, 4);
+      return ascii(4, 4) === 'ftyp' && ['avif', 'avis', 'heic', 'heix', 'hevc', 'mif1', 'msf1'].includes(brand);
+    }
+    case 'application/pdf': return ascii(0, 5) === '%PDF-';
+    case 'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
+      return bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
+    default: return false;
+  }
+}
+
 export async function saveMedia(file: File, kind: keyof typeof allowed) {
   if (!(allowed[kind] as readonly string[]).includes(file.type)) {
     throw new HttpError(415, 'This file type is not supported.');
+  }
+  if (!(await hasValidSignature(file))) {
+    throw new HttpError(415, 'The uploaded file content does not match its declared file type.');
   }
 
   const max = kind === 'video' ? 250 * 1024 * 1024 : 12 * 1024 * 1024;
@@ -82,7 +107,7 @@ export async function saveMedia(file: File, kind: keyof typeof allowed) {
 }
 
 
-function blobUrlFromRef(value?: string | null) {
+export function blobUrlFromRef(value?: string | null) {
   if (!value) return null;
   const candidate = value.startsWith('blob:') ? value.slice(5) : value;
   try {
