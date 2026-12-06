@@ -25,7 +25,6 @@ function challengeEmailHtml(purpose: 'login' | 'reset' | 'signup', code: string,
 }
 
 export async function deliverChallenge(email: string, token: string, code: string, purpose: 'login' | 'reset' | 'signup', name?: string) {
-    {
       const isLogin = purpose === 'login' || purpose === 'signup';
       const resetUrl = getAppUrl() + '/reset-password#token=' + token;
       await sendEmail({
@@ -37,7 +36,6 @@ export async function deliverChallenge(email: string, token: string, code: strin
           : 'Reset your password: ' + resetUrl + '\nThis link expires in 10 minutes and can only be used once.',
         html: challengeEmailHtml(purpose, code, token, name),
       });
-    }
 }
 export async function sendChallenge(user: UserData & { _id: Types.ObjectId }, purpose: 'login' | 'reset') {
   assertEmailConfig();
