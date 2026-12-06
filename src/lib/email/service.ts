@@ -36,7 +36,7 @@ export async function sendEmail(message: { to: string; subject: string; text: st
     host: SMTP_HOST,
     port: Number(SMTP_PORT || 587),
     secure: SMTP_PORT === '465',
-    requireTLS: SMTP_PORT !== '465',
+    requireTLS: process.env.SMTP_REQUIRE_TLS === 'false' ? false : SMTP_PORT !== '465',
     auth: { user: SMTP_USER, pass: SMTP_PASSWORD },
     connectionTimeout: 10000,
   });
