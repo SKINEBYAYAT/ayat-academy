@@ -23,30 +23,30 @@ test('Phase 1 production HTTP and MongoDB security integration', { timeout: 3000
     let buffer = '';
     let inData = false;
     let authLoginStep = 0;
-    socket.write('220 academy-test.local ESMTP ready\\r\\n');
+    socket.write('220 academy-test.local ESMTP ready\r\n');
     socket.on('data', chunk => {
       buffer += chunk;
-      let boundary = buffer.indexOf('\\r\\n');
+      let boundary = buffer.indexOf('\r\n');
       while (boundary >= 0) {
         const line = buffer.slice(0, boundary);
         buffer = buffer.slice(boundary + 2);
         if (inData) {
-          if (line === '.') { inData = false; socket.write('250 2.0.0 queued\\r\\n'); }
+          if (line === '.') { inData = false; socket.write('250 2.0.0 queued\r\n'); }
         } else if (authLoginStep === 1) {
-          authLoginStep = 2; socket.write('334 UGFzc3dvcmQ6\\r\\n');
+          authLoginStep = 2; socket.write('334 UGFzc3dvcmQ6\r\n');
         } else if (authLoginStep === 2) {
-          authLoginStep = 0; socket.write('235 2.7.0 authenticated\\r\\n');
+          authLoginStep = 0; socket.write('235 2.7.0 authenticated\r\n');
         } else {
           const command = line.split(' ')[0].toUpperCase();
-          if (command === 'EHLO' || command === 'HELO') socket.write('250-academy-test.local\\r\\n250-AUTH PLAIN LOGIN\\r\\n250 SIZE 10000000\\r\\n');
-          else if (command === 'AUTH' && line.toUpperCase().includes('LOGIN')) { authLoginStep = 1; socket.write('334 VXNlcm5hbWU6\\r\\n'); }
-          else if (command === 'AUTH') socket.write('235 2.7.0 authenticated\\r\\n');
-          else if (command === 'MAIL' || command === 'RCPT' || command === 'RSET' || command === 'NOOP') socket.write('250 2.0.0 OK\\r\\n');
-          else if (command === 'DATA') { inData = true; socket.write('354 End data with <CR><LF>.<CR><LF>\\r\\n'); }
-          else if (command === 'QUIT') { socket.write('221 2.0.0 bye\\r\\n'); socket.end(); }
-          else socket.write('250 2.0.0 OK\\r\\n');
+          if (command === 'EHLO' || command === 'HELO') socket.write('250-academy-test.local\r\n250-AUTH PLAIN LOGIN\r\n250 SIZE 10000000\r\n');
+          else if (command === 'AUTH' && line.toUpperCase().includes('LOGIN')) { authLoginStep = 1; socket.write('334 VXNlcm5hbWU6\r\n'); }
+          else if (command === 'AUTH') socket.write('235 2.7.0 authenticated\r\n');
+          else if (command === 'MAIL' || command === 'RCPT' || command === 'RSET' || command === 'NOOP') socket.write('250 2.0.0 OK\r\n');
+          else if (command === 'DATA') { inData = true; socket.write('354 End data with <CR><LF>.<CR><LF>\r\n'); }
+          else if (command === 'QUIT') { socket.write('221 2.0.0 bye\r\n'); socket.end(); }
+          else socket.write('250 2.0.0 OK\r\n');
         }
-        boundary = buffer.indexOf('\\r\\n');
+        boundary = buffer.indexOf('\r\n');
       }
     });
   });
