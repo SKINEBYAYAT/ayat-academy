@@ -25,6 +25,8 @@ export async function register(data: unknown, _request: Request) {
   const expiresAt = new Date(Date.now() + 30 * 60_000);
   // Only a short-lived pending record is stored before email verification.
   // No permanent User or login session exists until the code is confirmed.
+  const previousPending = await PendingRegistration.findOne({ email: input.email });
+  if (previousPending) await VerificationCode.deleteMany({ userId: previousPending._id, purpose: 'signup' });
   await PendingRegistration.deleteMany({ email: input.email });
   const pending = await PendingRegistration.create({ fullName, email: input.email, passwordHash, expiresAt });
   let challenge: string;
