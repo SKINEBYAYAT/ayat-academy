@@ -6,16 +6,14 @@ export type EmailKind = 'verification' | 'login' | 'password-reset' | 'purchase'
 
 export async function sendEmail(message: { to: string; subject: string; text: string; kind: EmailKind; replyTo?: string }) {
   assertEmailConfig();
-  const { EMAIL_PROVIDER = 'smtp', SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, EMAIL_FROM, RESEND_API_KEY } = process.env;
+  const { EMAIL_PROVIDER = 'smtp', SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, EMAIL_FROM } = process.env;
+  const resendApiKey = process.env.RESEND_API_KEY || process.env.EMAIL_API_KEY;
 
   if (EMAIL_PROVIDER === 'resend') {
-    if (!RESEND_API_KEY || !EMAIL_FROM) throw new Error('Resend is not configured.');
+    if (!resendApiKey || !EMAIL_FROM) throw new Error('Resend is not configured.');
     const response = await fetch('https://api.resend.com/emails', {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${RESEND_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
+      headers: { Authorization: `Bearer ${resendApiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         from: EMAIL_FROM,
         to: [message.to],
@@ -42,10 +40,7 @@ export async function sendEmail(message: { to: string; subject: string; text: st
     connectionTimeout: 10000,
   });
   await transport.sendMail({
-    from: EMAIL_FROM,
-    to: message.to,
-    subject: message.subject,
-    text: message.text,
+    from: EMAIL_FROM, to: message.to, subject: message.subject, text: message.text,
     ...(message.replyTo ? { replyTo: message.replyTo } : {}),
   });
 }

@@ -20,7 +20,7 @@ export function assertEmailConfig() {
   const provider = process.env.EMAIL_PROVIDER || 'smtp';
   const hasFrom = Boolean(process.env.EMAIL_FROM);
   const smtpReady = Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASSWORD);
-  const resendReady = Boolean(process.env.RESEND_API_KEY);
+  const resendReady = Boolean(process.env.RESEND_API_KEY || process.env.EMAIL_API_KEY);
   if (!hasFrom || (provider === 'smtp' && !smtpReady) || (provider === 'resend' && !resendReady) || !['smtp', 'resend'].includes(provider)) {
     throw new HttpError(503, 'Email service is not configured. Contact the site administrator.');
   }
