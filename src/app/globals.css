@@ -498,3 +498,20 @@ img,video,svg{max-width:100%}
 
 /* OAuth sign-in options */
 .oauth-options{display:grid;gap:14px;margin-top:20px}.oauth-divider{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:11px}.oauth-divider:before,.oauth-divider:after{content:'';height:1px;background:var(--line);flex:1}.oauth-buttons{display:grid;grid-template-columns:1fr 1fr;gap:10px}.oauth-button{width:100%;min-height:48px;padding:11px 12px;text-align:center;font-size:13px}.auth-help-text{color:var(--muted);font-size:11px;line-height:1.6}@media(max-width:480px){.oauth-buttons{grid-template-columns:1fr}}
+
+
+/* Support form layout and controls */
+.support-form{display:grid;gap:18px}
+.support-form h2{margin-bottom:2px}
+.support-field{display:grid;gap:7px;min-width:0;color:var(--ink);font-size:13px;font-weight:600}
+.support-field input,.support-field select,.support-field textarea{
+  display:block;width:100%;min-width:0;max-width:100%;min-height:48px;
+  padding:12px 14px;border:1px solid #cdd3c5;border-radius:6px;
+  background:#fff;color:var(--ink);font:400 14px/1.5 Arial,Helvetica,sans-serif;
+}
+.support-field textarea{min-height:150px;resize:vertical}
+.support-field input:focus,.support-field select:focus,.support-field textarea:focus{
+  outline:3px solid #96774255;outline-offset:2px;border-color:#967742
+}
+.support-form-message{color:#944230!important;font-size:13px}
+@media(max-width:600px){.support-form{gap:15px}.support-field textarea{min-height:130px}}
