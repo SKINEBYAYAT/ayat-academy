@@ -10,8 +10,7 @@ import { Enrollment, Course, Level, Section, Lesson, CourseProgress } from '../.
 import { hashToken, hashPassword, newToken } from '../../src/lib/auth/crypto';
 import { rateLimit } from '../../src/lib/auth/rate-limit';
 
-// Integration tests use a disposable MongoDB only. Email codes are injected into that
-// database to simulate delivery; these tests do not claim to verify an SMTP provider.
+// Integration tests use disposable MongoDB and a local SMTP sink; no real email is sent.
 test('Phase 1 production HTTP and MongoDB security integration', { timeout: 300000 }, async t => {
   const mongo = await MongoMemoryServer.create();
   t.after(async () => { await mongoose.disconnect(); await mongo.stop(); });
@@ -19,6 +18,42 @@ test('Phase 1 production HTTP and MongoDB security integration', { timeout: 3000
   await mongoose.connect(mongo.getUri());
   await Promise.all([User.init(), Session.init(), TrustedDevice.init(), VerificationCode.init(), RateLimit.init(), PendingRegistration.init(), Enrollment.init()]);
   process.env.AUTH_SECRET = 'integration-only-secret-not-for-deployment-123456';
+  const smtpServer = createServer(socket => {
+    socket.setEncoding('utf8');
+    let buffer = '';
+    let inData = false;
+    let authLoginStep = 0;
+    socket.write('220 academy-test.local ESMTP ready\\r\\n');
+    socket.on('data', chunk => {
+      buffer += chunk;
+      let boundary = buffer.indexOf('\\r\\n');
+      while (boundary >= 0) {
+        const line = buffer.slice(0, boundary);
+        buffer = buffer.slice(boundary + 2);
+        if (inData) {
+          if (line === '.') { inData = false; socket.write('250 2.0.0 queued\\r\\n'); }
+        } else if (authLoginStep === 1) {
+          authLoginStep = 2; socket.write('334 UGFzc3dvcmQ6\\r\\n');
+        } else if (authLoginStep === 2) {
+          authLoginStep = 0; socket.write('235 2.7.0 authenticated\\r\\n');
+        } else {
+          const command = line.split(' ')[0].toUpperCase();
+          if (command === 'EHLO' || command === 'HELO') socket.write('250-academy-test.local\\r\\n250-AUTH PLAIN LOGIN\\r\\n250 SIZE 10000000\\r\\n');
+          else if (command === 'AUTH' && line.toUpperCase().includes('LOGIN')) { authLoginStep = 1; socket.write('334 VXNlcm5hbWU6\\r\\n'); }
+          else if (command === 'AUTH') socket.write('235 2.7.0 authenticated\\r\\n');
+          else if (command === 'MAIL' || command === 'RCPT' || command === 'RSET' || command === 'NOOP') socket.write('250 2.0.0 OK\\r\\n');
+          else if (command === 'DATA') { inData = true; socket.write('354 End data with <CR><LF>.<CR><LF>\\r\\n'); }
+          else if (command === 'QUIT') { socket.write('221 2.0.0 bye\\r\\n'); socket.end(); }
+          else socket.write('250 2.0.0 OK\\r\\n');
+        }
+        boundary = buffer.indexOf('\\r\\n');
+      }
+    });
+  });
+  smtpServer.listen(0, '127.0.0.1'); await once(smtpServer, 'listening');
+  const smtpAddress = smtpServer.address(); assert.ok(smtpAddress && typeof smtpAddress !== 'string');
+  const smtpPort = smtpAddress.port;
+  t.after(async () => { await new Promise<void>(resolve => smtpServer.close(() => resolve())); });
   const reservation = createServer(); reservation.listen(0, '127.0.0.1'); await once(reservation, 'listening');
   const address = reservation.address(); assert.ok(address && typeof address !== 'string');
   const port = address.port; await new Promise<void>(resolve => reservation.close(() => resolve()));
@@ -26,7 +61,7 @@ test('Phase 1 production HTTP and MongoDB security integration', { timeout: 3000
   const origin = 'https://academy.integration.test';
   const server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-p', String(port), '-H', '127.0.0.1'], {
     cwd: process.cwd(), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, NODE_ENV: 'production', MONGODB_URI: mongo.getUri(), APP_URL: origin, EMAIL_PROVIDER: 'smtp', SMTP_HOST: '127.0.0.1', SMTP_PORT: '1', SMTP_USER: 'test', SMTP_PASSWORD: 'test', EMAIL_FROM: 'test@example.com' },
+    env: { ...process.env, NODE_ENV: 'production', MONGODB_URI: mongo.getUri(), APP_URL: origin, EMAIL_PROVIDER: 'smtp', SMTP_HOST: '127.0.0.1', SMTP_PORT: String(smtpPort), SMTP_REQUIRE_TLS: 'false', SMTP_USER: 'test', SMTP_PASSWORD: 'test', EMAIL_FROM: 'test@example.com' },
   });
   t.after(async () => {
     if (server.exitCode === null) { const stopped = once(server, 'exit'); server.kill(); await stopped; }
