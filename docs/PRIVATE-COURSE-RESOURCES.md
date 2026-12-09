@@ -24,7 +24,7 @@ After configuring both tokens locally in `.env.local`:
 3. Back up the MongoDB database and verify the backup can be restored to a separate test database.
 4. Run the migration against the intended database only after approval:
    `npm run media:migrate-public-resources -- --apply`
-5. Verify each migrated lesson resource through the authenticated course-resource route, and verify that its former public URL no longer works.
+5. Verify each migrated lesson resource through the authenticated course-resource route, and verify that its former public URL no longer works after allowing up to 60 seconds for CDN deletion to propagate.
 6. Review the migration summary. If old public blob deletion failed, the script reports the lesson and resource index so the old object can be removed manually.
 
 The script updates each lesson resource only if its stored reference still matches the value read before migration. If that compare-and-set fails, it deletes the newly uploaded private copy rather than overwriting a concurrent edit.
