@@ -2,7 +2,7 @@ import 'server-only';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { del, put } from '@vercel/blob';
+import { del, get, put } from '@vercel/blob';
 import { HttpError } from '@/lib/http';
 
 const allowed = {
@@ -17,15 +17,23 @@ function safeExtension(file: File, kind: keyof typeof allowed) {
 }
 
 async function saveToBlob(file: File, kind: 'image' | 'resource') {
-  const token = process.env.BLOB_READ_WRITE_TOKEN?.trim();
-  if (!token) throw new HttpError(503, 'Vercel Blob storage is not configured.');
+  // Images are public website assets. Course resources must use a separate PRIVATE Blob store.
+  const isPrivate = kind === 'resource';
+  const token = (isPrivate
+    ? process.env.PRIVATE_BLOB_READ_WRITE_TOKEN
+    : process.env.BLOB_READ_WRITE_TOKEN)?.trim();
+  if (!token) {
+    throw new HttpError(503, isPrivate
+      ? 'Private course-resource storage is not configured.'
+      : 'Public image storage is not configured.');
+  }
 
   const ext = safeExtension(file, kind).toLowerCase();
   const pathname = 'ayat-academy/' + kind + '/' + randomBytes(18).toString('hex') + ext;
 
   try {
     const blob = await put(pathname, file, {
-      access: 'public',
+      access: isPrivate ? 'private' : 'public',
       token,
       contentType: file.type,
       addRandomSuffix: false,
@@ -120,12 +128,34 @@ export function blobUrlFromRef(value?: string | null) {
   }
 }
 
+/** Fetch a Blob through its matching store token; never expose private resource URLs directly. */
+export async function getBlobAsset(value?: string | null) {
+  const url = blobUrlFromRef(value);
+  if (!url) return null;
+
+  const hostname = new URL(url).hostname;
+  const isPrivate = hostname.includes('.private.blob.vercel-storage.com');
+  const token = (isPrivate
+    ? process.env.PRIVATE_BLOB_READ_WRITE_TOKEN
+    : process.env.BLOB_READ_WRITE_TOKEN)?.trim();
+  if (!token) {
+    throw new HttpError(503, isPrivate
+      ? 'Private course-resource storage is not configured.'
+      : 'Public image storage is not configured.');
+  }
+
+  return get(url, { access: isPrivate ? 'private' : 'public', token });
+}
+
 export async function deleteBlobAsset(value?: string | null) {
   const url = blobUrlFromRef(value);
   if (!url) return false;
 
-  const token = process.env.BLOB_READ_WRITE_TOKEN?.trim();
-  if (!token) throw new HttpError(503, 'Vercel Blob storage is not configured.');
+  const isPrivate = new URL(url).hostname.includes('.private.blob.vercel-storage.com');
+  const token = (isPrivate
+    ? process.env.PRIVATE_BLOB_READ_WRITE_TOKEN
+    : process.env.BLOB_READ_WRITE_TOKEN)?.trim();
+  if (!token) throw new HttpError(503, 'The required Blob storage token is not configured.');
 
   try {
     await del(url, { token });
