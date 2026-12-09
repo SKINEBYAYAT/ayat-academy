@@ -11,7 +11,8 @@
     "test": "node --conditions=react-server --import tsx --test tests/*.test.ts",
     "admin:create": "tsx --env-file=.env.local scripts/create-admin.ts",
     "db:restore": "tsx --env-file=.env.local scripts/restore-database-backup.ts",
-    "test:integration": "node --conditions=react-server --import tsx --test tests/integration/*.test.ts"
+    "test:integration": "node --conditions=react-server --import tsx --test tests/integration/*.test.ts",
+    "media:migrate-public-resources": "tsx --env-file=.env.local scripts/migrate-public-course-resources.ts"
   },
   "dependencies": {
     "next": "16.5.0",
