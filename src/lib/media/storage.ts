@@ -97,7 +97,7 @@ export async function saveMedia(file: File, kind: keyof typeof allowed) {
   }
 
   // Production images/resources belong in Vercel Blob, regardless of MEDIA_PROVIDER=mux.
-  if (process.env.NODE_ENV === 'production' || process.env.BLOB_READ_WRITE_TOKEN) {
+  if (process.env.NODE_ENV === 'production' || (kind === 'resource' ? process.env.PRIVATE_BLOB_READ_WRITE_TOKEN : process.env.BLOB_READ_WRITE_TOKEN)) {
     return saveToBlob(file, kind);
   }
 
