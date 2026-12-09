@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireUser } from '@/lib/auth/session';
 import { CourseProgress, Lesson } from '@/lib/db/models/courses';
 import { requireCourseAccess, getPublishedCourseTree, isLessonAccessible } from '@/lib/learning/service';
-import { blobUrlFromRef } from '@/lib/media/storage';
+import { getBlobAsset } from '@/lib/media/storage';
 import { resolvePrivateAsset } from '@/lib/learning/assets';
 import { rateLimit } from '@/lib/auth/rate-limit';
 import { errorResponse, HttpError } from '@/lib/http';
@@ -39,32 +39,31 @@ export async function GET(
     const resource = lesson?.resources?.[index];
     if (!resource?.privateAssetId) throw new HttpError(404, 'Resource not found.');
 
-    const blobUrl = blobUrlFromRef(resource.privateAssetId);
-    if (!blobUrl) {
+    const upstream = await getBlobAsset(resource.privateAssetId);
+    if (!upstream) {
       const localPath = resolvePrivateAsset(resource.privateAssetId);
       if (process.env.NODE_ENV !== 'production' && localPath?.startsWith('/uploads/')) {
         return NextResponse.redirect(new URL(localPath, request.url));
       }
       throw new HttpError(404, 'Resource not found.');
     }
-
-    const upstream = await fetch(blobUrl, { cache: 'no-store', redirect: 'error' });
-    if (!upstream.ok || !upstream.body) throw new HttpError(502, 'Unable to retrieve this course resource.');
+    if (upstream.statusCode !== 200 || !upstream.stream) {
+      throw new HttpError(502, 'Unable to retrieve this course resource.');
+    }
 
     const filename = (resource.title || 'course-resource')
       .replace(/[\r\n"]/g, '_')
       .replace(/[^\p{L}\p{N}._ -]/gu, '_')
       .slice(0, 120) || 'course-resource';
     const headers = new Headers({
-      'Content-Type': upstream.headers.get('content-type') || 'application/octet-stream',
+      'Content-Type': upstream.blob.contentType || 'application/octet-stream',
       'Content-Disposition': "attachment; filename=\"" + filename.replace(/["\\]/g, '_') + "\"; filename*=UTF-8''" + encodeURIComponent(filename),
       'Cache-Control': 'private, no-store, max-age=0',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
     });
-    const length = upstream.headers.get('content-length');
-    if (length) headers.set('Content-Length', length);
-    return new NextResponse(upstream.body, { status: 200, headers });
+    if (Number.isFinite(upstream.blob.size)) headers.set('Content-Length', String(upstream.blob.size));
+    return new NextResponse(upstream.stream, { status: 200, headers });
   } catch (error) {
     return errorResponse(error);
   }
