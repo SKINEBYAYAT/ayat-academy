@@ -55,10 +55,22 @@ export function launchReadiness(env: EnvLike): ReadinessItem[] {
         : 'MEDIA_PROVIDER is still local-dev or unset. Production uploads need durable cloud storage.',
     },
     {
+      key: 'backup',
+      label: 'Encrypted off-site database backup',
+      ready: Boolean(env.BACKUP_ENCRYPTION_KEY && /^[a-f\d]{64}$/i.test(env.BACKUP_ENCRYPTION_KEY) && env.BLOB_READ_WRITE_TOKEN && env.BACKUP_MONGODB_URI),
+      detail: env.BACKUP_ENCRYPTION_KEY && /^[a-f\d]{64}$/i.test(env.BACKUP_ENCRYPTION_KEY) && env.BLOB_READ_WRITE_TOKEN && env.BACKUP_MONGODB_URI ? 'Daily AES-256-GCM backups use dedicated read-only database credentials and Blob storage.' : 'Set a 32-byte hex BACKUP_ENCRYPTION_KEY, BACKUP_MONGODB_URI with read-only access, and Vercel Blob storage.',
+    },
+    {
+      key: 'cron',
+      label: 'Scheduled course launches',
+      ready: Boolean(env.CRON_SECRET && env.CRON_SECRET.length >= 32),
+      detail: env.CRON_SECRET && env.CRON_SECRET.length >= 32 ? 'The scheduled launch endpoint has an authentication secret.' : 'Set CRON_SECRET to a random secret of at least 32 characters. Hobby deployments process scheduled launches once daily at 00:00 UTC.',
+    },
+    {
       key: 'payments',
       label: 'Live payment provider',
-      ready: true,
-      detail: 'Direct USDT wallet payments are enabled on BNB Smart Chain with server-side blockchain verification.',
+      ready: false,
+      detail: 'Payment setup and a real end-to-end transaction test must be completed manually by the academy owner before launch.',
     },
   ];
 }

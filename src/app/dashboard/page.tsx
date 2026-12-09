@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { BookOpen } from 'lucide-react';
 import { requirePageUser } from '@/lib/auth/session';
 import { listStudentCourses } from '@/lib/learning/service';
+import { ReviewForm } from '@/components/learning/review-form';
 
 export const metadata: Metadata = { title: 'Your learning space', robots: { index: false, follow: false } };
 export const dynamic = 'force-dynamic';
@@ -18,7 +19,7 @@ export default async function Dashboard() {
         <h1>Hello, {user.fullName.split(' ')[0]}.</h1>
         <p>Continue where you left off, or begin something new.</p>
       </div>
-      {user.role === 'admin' && <div className="actions"><Link className="button secondary small" href="/admin">Administration</Link></div>}
+      <div className="actions">{user.role === 'admin' && <Link className="button secondary small" href="/admin">Administration</Link>}<Link className="button secondary small" href="/devices">My devices</Link><Link className="button secondary small" href="/support">Support</Link></div>
     </div>
 
     <div className="workspace-grid single-column">
@@ -29,7 +30,7 @@ export default async function Dashboard() {
           <h3>No courses yet.</h3>
           <p>Once you purchase a course or an administrator grants you access, it will appear here.</p>
         </div> : <div className="student-course-grid">
-          {courses.map(({ course, progress, percentage, completed, lessonCount, certificate }) => {
+          {courses.map(({ course, progress, percentage, completed, lessonCount, certificate, reviewEligible }) => {
             const href = progress?.currentLessonId
               ? '/learn/' + course.slug + '/' + progress.currentLessonId
               : '/learn/' + course.slug;
@@ -47,6 +48,7 @@ export default async function Dashboard() {
                 <div className="student-progress-row"><span>{percentage}%</span><span>{lessonCount} lessons</span></div>
                 <div className="student-progress-bar"><i style={{ width: percentage + '%' }} /></div>
                 <div className="student-course-actions"><Link className="button small" href={href}>{percentage > 0 ? 'Continue learning' : 'Start course'}</Link>{certificate && <Link className="button secondary small" href={'/certificate/' + certificate.certificateId}>View certificate</Link>}</div>
+                {reviewEligible && <ReviewForm courseId={String(course._id)} />}
               </div>
             </article>;
           })}

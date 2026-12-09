@@ -7,7 +7,9 @@ const courseSchema = new Schema({
   currency: { type: String, default: 'USD' }, published: { type: Boolean, default: false },
   featured: { type: Boolean, default: false }, requirements: [String], learningOutcomes: [String],
   instructorName: String, instructorBio: String, estimatedMinutes: Number,
-  certificateEnabled: { type: Boolean, default: true }, order: { type: Number, default: 0 },
+  certificateEnabled: { type: Boolean, default: true }, waitlistEnabled: { type: Boolean, default: false }, enrollmentOpen: { type: Boolean, default: true }, launchAt: Date, examEnabled: { type: Boolean, default: false },
+  examPassPercent: { type: Number, min: 1, max: 100, default: 70 }, examRetakeDays: { type: Number, min: 0, max: 365, default: 15 },
+  order: { type: Number, default: 0 },
 }, { timestamps: true });
 courseSchema.index({ published: 1, featured: 1, order: 1 });
 export const Course = (models.Course as Model<InferSchemaType<typeof courseSchema>>) || model('Course', courseSchema);
@@ -34,7 +36,7 @@ enrollmentSchema.index({ userId: 1, courseId: 1 }, { unique: true });
 export const Enrollment = (models.Enrollment as Model<InferSchemaType<typeof enrollmentSchema>>) || model('Enrollment', enrollmentSchema);
 const progressSchema = new Schema({
   userId: ref('User'), courseId: ref('Course'), completedLessonIds: [Schema.Types.ObjectId],
-  currentLessonId: Schema.Types.ObjectId, videoPositions: { type: Map, of: Number },
+  currentLessonId: Schema.Types.ObjectId, videoPositions: { type: Map, of: Number }, videoPositionUpdatedAt: { type: Map, of: Date },
   lastAccessedAt: Date, completedAt: Date,
 }, { timestamps: true });
 progressSchema.index({ userId: 1, courseId: 1 }, { unique: true });

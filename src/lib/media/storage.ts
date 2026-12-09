@@ -2,7 +2,7 @@ import 'server-only';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { del, put } from '@vercel/blob';
+import { del, get, put } from '@vercel/blob';
 import { HttpError } from '@/lib/http';
 
 const allowed = {
@@ -17,15 +17,23 @@ function safeExtension(file: File, kind: keyof typeof allowed) {
 }
 
 async function saveToBlob(file: File, kind: 'image' | 'resource') {
-  const token = process.env.BLOB_READ_WRITE_TOKEN?.trim();
-  if (!token) throw new HttpError(503, 'Vercel Blob storage is not configured.');
+  // Images are public website assets. Course resources must use a separate PRIVATE Blob store.
+  const isPrivate = kind === 'resource';
+  const token = (isPrivate
+    ? process.env.PRIVATE_BLOB_READ_WRITE_TOKEN
+    : process.env.BLOB_READ_WRITE_TOKEN)?.trim();
+  if (!token) {
+    throw new HttpError(503, isPrivate
+      ? 'Private course-resource storage is not configured.'
+      : 'Public image storage is not configured.');
+  }
 
   const ext = safeExtension(file, kind).toLowerCase();
   const pathname = 'ayat-academy/' + kind + '/' + randomBytes(18).toString('hex') + ext;
 
   try {
     const blob = await put(pathname, file, {
-      access: 'public',
+      access: isPrivate ? 'private' : 'public',
       token,
       contentType: file.type,
       addRandomSuffix: false,
@@ -41,9 +49,34 @@ async function saveToBlob(file: File, kind: 'image' | 'resource') {
   }
 }
 
+async function hasValidSignature(file: File) {
+  const bytes = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+  const ascii = (start: number, length: number) => String.fromCharCode(...bytes.slice(start, start + length));
+  switch (file.type) {
+    case 'image/jpeg': return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    case 'image/png': return ascii(0, 8) === '\x89PNG\r\n\x1a\n';
+    case 'image/webp': return ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WEBP';
+    case 'image/gif': return ascii(0, 6) === 'GIF87a' || ascii(0, 6) === 'GIF89a';
+    case 'image/bmp': return ascii(0, 2) === 'BM';
+    case 'image/avif':
+    case 'image/heic':
+    case 'image/heif': {
+      const brand = ascii(8, 4);
+      return ascii(4, 4) === 'ftyp' && ['avif', 'avis', 'heic', 'heix', 'hevc', 'mif1', 'msf1'].includes(brand);
+    }
+    case 'application/pdf': return ascii(0, 5) === '%PDF-';
+    case 'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
+      return bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
+    default: return false;
+  }
+}
+
 export async function saveMedia(file: File, kind: keyof typeof allowed) {
   if (!(allowed[kind] as readonly string[]).includes(file.type)) {
     throw new HttpError(415, 'This file type is not supported.');
+  }
+  if (!(await hasValidSignature(file))) {
+    throw new HttpError(415, 'The uploaded file content does not match its declared file type.');
   }
 
   const max = kind === 'video' ? 250 * 1024 * 1024 : 12 * 1024 * 1024;
@@ -64,7 +97,7 @@ export async function saveMedia(file: File, kind: keyof typeof allowed) {
   }
 
   // Production images/resources belong in Vercel Blob, regardless of MEDIA_PROVIDER=mux.
-  if (process.env.NODE_ENV === 'production' || process.env.BLOB_READ_WRITE_TOKEN) {
+  if (process.env.NODE_ENV === 'production' || (kind === 'resource' ? process.env.PRIVATE_BLOB_READ_WRITE_TOKEN : process.env.BLOB_READ_WRITE_TOKEN)) {
     return saveToBlob(file, kind);
   }
 
@@ -82,12 +115,14 @@ export async function saveMedia(file: File, kind: keyof typeof allowed) {
 }
 
 
-function blobUrlFromRef(value?: string | null) {
+export function blobUrlFromRef(value?: string | null) {
   if (!value) return null;
   const candidate = value.startsWith('blob:') ? value.slice(5) : value;
   try {
     const url = new URL(candidate);
-    return url.protocol === 'https:' && url.hostname.endsWith('.blob.vercel-storage.com')
+    return url.protocol === 'https:' &&
+      url.hostname.endsWith('.blob.vercel-storage.com') &&
+      !url.username && !url.password && !url.port
       ? url.toString()
       : null;
   } catch {
@@ -95,12 +130,38 @@ function blobUrlFromRef(value?: string | null) {
   }
 }
 
+export function isPrivateBlobUrl(value: string) {
+  const url = blobUrlFromRef(value);
+  return Boolean(url && new URL(url).hostname.includes('.private.blob.vercel-storage.com'));
+}
+
+/** Fetch a Blob through its matching store token; never expose private resource URLs directly. */
+export async function getBlobAsset(value?: string | null) {
+  const url = blobUrlFromRef(value);
+  if (!url) return null;
+
+  const isPrivate = isPrivateBlobUrl(url);
+  const token = (isPrivate
+    ? process.env.PRIVATE_BLOB_READ_WRITE_TOKEN
+    : process.env.BLOB_READ_WRITE_TOKEN)?.trim();
+  if (!token) {
+    throw new HttpError(503, isPrivate
+      ? 'Private course-resource storage is not configured.'
+      : 'Public image storage is not configured.');
+  }
+
+  return get(url, { access: isPrivate ? 'private' : 'public', token });
+}
+
 export async function deleteBlobAsset(value?: string | null) {
   const url = blobUrlFromRef(value);
   if (!url) return false;
 
-  const token = process.env.BLOB_READ_WRITE_TOKEN?.trim();
-  if (!token) throw new HttpError(503, 'Vercel Blob storage is not configured.');
+  const isPrivate = isPrivateBlobUrl(url);
+  const token = (isPrivate
+    ? process.env.PRIVATE_BLOB_READ_WRITE_TOKEN
+    : process.env.BLOB_READ_WRITE_TOKEN)?.trim();
+  if (!token) throw new HttpError(503, 'The required Blob storage token is not configured.');
 
   try {
     await del(url, { token });

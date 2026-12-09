@@ -15,12 +15,13 @@ test('registration validates confirmation, normalizes email, and strips role inj
   assert.equal(parsed.fullName, 'Ayat Student');
   assert.equal('role' in parsed, false);
   assert.equal(registerSchema.safeParse({ ...input, passwordConfirmation: 'different' }).success, false);
-  assert.equal(registerSchema.safeParse({ ...input, password: 'short', passwordConfirmation: 'short' }).success, false);
+  assert.equal(registerSchema.safeParse({ ...input, password: 'Abc1234', passwordConfirmation: 'Abc1234' }).success, false);
+  assert.equal(registerSchema.safeParse({ ...input, password: 'Abc12345', passwordConfirmation: 'Abc12345' }).success, true);
   assert.equal(registerSchema.safeParse({ ...input, password: '🧴'.repeat(20), passwordConfirmation: '🧴'.repeat(20) }).success, false);
 });
 test('MongoDB query operators cannot pass authentication validation', () => {
   assert.equal(loginSchema.safeParse({ email: { $ne: null }, password: { $gt: '' } }).success, false);
-  assert.equal(resetSchema.safeParse({ token: { $ne: null }, password: 'valid long passphrase', passwordConfirmation: 'valid long passphrase' }).success, false);
+  assert.equal(resetSchema.safeParse({ token: { $ne: null }, password: 'Abc12345', passwordConfirmation: 'Abc12345' }).success, false);
 });
 test('passwords use salted bcrypt and tokens are opaque HMAC digests', async () => {
   const password = 'A long unique passphrase!';
