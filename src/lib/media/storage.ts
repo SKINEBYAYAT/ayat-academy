@@ -120,7 +120,9 @@ export function blobUrlFromRef(value?: string | null) {
   const candidate = value.startsWith('blob:') ? value.slice(5) : value;
   try {
     const url = new URL(candidate);
-    return url.protocol === 'https:' && url.hostname.endsWith('.blob.vercel-storage.com')
+    return url.protocol === 'https:' &&
+      url.hostname.endsWith('.blob.vercel-storage.com') &&
+      !url.username && !url.password && !url.port
       ? url.toString()
       : null;
   } catch {
@@ -128,13 +130,17 @@ export function blobUrlFromRef(value?: string | null) {
   }
 }
 
+export function isPrivateBlobUrl(value: string) {
+  const url = blobUrlFromRef(value);
+  return Boolean(url && new URL(url).hostname.includes('.private.blob.vercel-storage.com'));
+}
+
 /** Fetch a Blob through its matching store token; never expose private resource URLs directly. */
 export async function getBlobAsset(value?: string | null) {
   const url = blobUrlFromRef(value);
   if (!url) return null;
 
-  const hostname = new URL(url).hostname;
-  const isPrivate = hostname.includes('.private.blob.vercel-storage.com');
+  const isPrivate = isPrivateBlobUrl(url);
   const token = (isPrivate
     ? process.env.PRIVATE_BLOB_READ_WRITE_TOKEN
     : process.env.BLOB_READ_WRITE_TOKEN)?.trim();
@@ -151,7 +157,7 @@ export async function deleteBlobAsset(value?: string | null) {
   const url = blobUrlFromRef(value);
   if (!url) return false;
 
-  const isPrivate = new URL(url).hostname.includes('.private.blob.vercel-storage.com');
+  const isPrivate = isPrivateBlobUrl(url);
   const token = (isPrivate
     ? process.env.PRIVATE_BLOB_READ_WRITE_TOKEN
     : process.env.BLOB_READ_WRITE_TOKEN)?.trim();
