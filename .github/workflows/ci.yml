@@ -13,7 +13,7 @@ on:
       - security-hardening-product-completion
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -43,28 +43,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Synchronize npm lockfile
-        id: lockfile
-        run: |
-          npm install --package-lock-only --ignore-scripts
-          npm audit fix --ignore-scripts
-          if git diff --quiet -- package.json package-lock.json; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Commit synchronized lockfile
-        if: github.event_name == 'push' && github.ref_name != 'main' && steps.lockfile.outputs.changed == 'true'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package.json package-lock.json
-          git commit -m "chore: synchronize npm lockfile"
-          git remote set-url origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
-          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
       - run: npm ci --include=dev
       - run: npm audit --omit=dev --audit-level=high
       - run: npm audit --audit-level=high
