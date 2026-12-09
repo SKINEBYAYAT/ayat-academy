@@ -1,10 +1,8 @@
-import 'server-only';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { del, put } from '@vercel/blob';
 import { connectDB } from '@/lib/db/connect';
 import { Lesson } from '@/lib/db/models/courses';
-import { blobUrlFromRef, getBlobAsset } from '@/lib/media/storage';
 
 const APPLY = process.argv.includes('--apply');
 const MAX_BYTES = 12 * 1024 * 1024;
@@ -30,6 +28,22 @@ async function readLimited(stream: ReadableStream<Uint8Array>) {
     reader.releaseLock();
   }
   return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)), size);
+}
+
+function publicBlobUrl(value: string) {
+  const candidate = value.startsWith('blob:') ? value.slice(5) : value;
+  try {
+    const url = new URL(candidate);
+    if (
+      url.protocol !== 'https:' ||
+      !url.hostname.endsWith('.blob.vercel-storage.com') ||
+      url.hostname.includes('.private.blob.vercel-storage.com') ||
+      url.port || url.username || url.password
+    ) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
 }
 
 function extensionFor(url: string, contentType: string) {
@@ -67,7 +81,7 @@ async function main() {
     for (let index = 0; index < resources.length; index++) {
       const ref = resources[index]?.privateAssetId;
       if (!ref?.startsWith('blob:')) continue;
-      const url = blobUrlFromRef(ref);
+      const url = publicBlobUrl(ref);
       if (!url) {
         skipped++;
         console.warn('SKIP invalid Blob reference', { lessonId: String(lesson._id), resourceIndex: index });
@@ -86,12 +100,12 @@ async function main() {
 
       let newUrl: string | null = null;
       try {
-        const source = await getBlobAsset(ref);
-        if (!source || source.statusCode !== 200 || !source.stream) {
+        const response = await fetch(url, { cache: 'no-store', redirect: 'error' });
+        if (!response.ok || !response.body) {
           throw new Error('Could not read the existing public resource.');
         }
-        const contentType = source.blob.contentType || 'application/octet-stream';
-        const bytes = await readLimited(source.stream);
+        const contentType = response.headers.get('content-type')?.split(';', 1)[0]?.trim() || 'application/octet-stream';
+        const bytes = await readLimited(response.body);
         if (bytes.byteLength === 0) throw new Error('Existing resource is empty.');
 
         const ext = extensionFor(url, contentType);
