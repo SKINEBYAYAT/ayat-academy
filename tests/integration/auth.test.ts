@@ -98,7 +98,7 @@ test('Phase 1 production HTTP and MongoDB security integration', { timeout: 3000
     assert.equal(html.includes('student@example.com'), false);
     assert.equal(html.includes('Academy administration'), false);
   }
-  const account = { fullName: 'Test Student', email: 'student@example.com', password: 'A secure student passphrase!' };
+  const account = { fullName: 'Test Student', email: 'student@example.com', password: 'A secure student passphrase!', passwordConfirmation: 'A secure student passphrase!' };
   let challenge = '';
   let studentCookie = '';
   let deviceCookie = '';
