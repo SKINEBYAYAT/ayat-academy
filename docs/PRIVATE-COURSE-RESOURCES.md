@@ -20,7 +20,7 @@ After configuring both tokens locally in `.env.local`:
 
 1. Run a dry run:
    `npm run media:migrate-public-resources`
-2. Review the number of public resources it found and resolve any unsupported file types or oversized files.
+2. Review the number of public resource references it found. The dry run only counts references; the apply run validates each downloaded file's content type and size and reports failures.
 3. Back up the MongoDB database and verify the backup can be restored to a separate test database.
 4. Run the migration against the intended database only after approval:
    `npm run media:migrate-public-resources -- --apply`
